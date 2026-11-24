@@ -9,7 +9,14 @@
 /[Ll]ibrary/
 /[Tt]emp/
 /[Oo]bj/
-/[Bb]uild/
+/[Bb]uild/*
+# READMEから参照するワールドの画像
+!/Build/公園から見た豊洲市場.png
+!/Build/資料照合用・豊洲大橋から見た市場.png
+!/Build/上段広場の二枚の操作盤.png
+!/Build/階段上部の床にある制作資料.png
+!/Build/斜め柵の上映操作盤.png
+!/Build/ベンチから見た空中上映.png
 /[Bb]uilds/
 /[Ll]ogs/
 /[Uu]ser[Ss]ettings/
@@ -136,3 +143,12 @@ crashlytics-build.properties
 
 # Auto-generated cache in Assets folder
 /[Aa]ssets/[Ss]ceneDependencyCache*
+
+# VCC が復元する公式 SDK とローカルビルド
+/Packages/com.vrchat.*/
+/Assets/UdonSharp/
+/Assets/SerializedUdonPrograms/
+/Assets/UdonSharp.meta
+/Assets/SerializedUdonPrograms.meta
+/ClientSimStorage/
+/.vscode/
