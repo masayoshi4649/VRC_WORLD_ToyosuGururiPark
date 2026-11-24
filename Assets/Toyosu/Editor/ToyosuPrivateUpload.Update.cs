@@ -64,9 +64,9 @@ public static partial class ToyosuPrivateUpload
                     receipt.Value<string>("バンドル照合値") != ToyosuLocalBuild.BundleHash(LocalBundle))
                     throw new InvalidDataException("最新のシーンとローカルビルド検証記録が一致しません。");
                 // 配信が完了した版の掲載情報だけを扱う場合、サーバーの署名済みファイルと検証記録を照合します。
-                if (publish && Array.IndexOf(args, "-toyosuResumeListing") >= 0)
+                if (Array.IndexOf(args, "-toyosuResumeListing") >= 0)
                 {
-                    await ApplyWorldListing(id, owner, receipt, true);
+                    await ApplyWorldListing(id, owner, receipt, publish);
                     return;
                 }
                 if (receipt.Value<string>("依存関係") != AssetDatabase.GetAssetDependencyHash(ScenePath).ToString())

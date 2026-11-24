@@ -3,6 +3,8 @@ using System.Linq;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
+using UnityEngine.SceneManagement;
+using UdonSharpEditor;
 using VRC.SDK3.ClientSim;
 using VRC.SDKBase;
 using VRC.Udon;
@@ -21,7 +23,7 @@ public static class ToyosuSeatTrial
     /// 完成シーンでクライアントシミュレーターを起動し、各席の選択・着席維持・離席を試す。
     /// 引数はない。返り値はない（void）。バッチ実行の終了コードは成功時０、失敗時１。
     /// </summary>
-    [MenuItem("豊洲ぐるり公園/６４席の入退席を試す")]
+    [MenuItem("豊洲ぐるり公園/全段の全席で入退席を試す")]
     public static void Run()
     {
         if (EditorApplication.isPlayingOrWillChangePlaymode)
@@ -32,6 +34,20 @@ public static class ToyosuSeatTrial
         SessionState.SetFloat(ActiveKey + ".開始", (float)EditorApplication.timeSinceStartup);
         Register();
         EditorApplication.EnterPlaymode();
+    }
+
+    /// <summary>
+    /// ローカル試験シーンだけに、実際の座位の骨と板の距離を測る観測器を配置します。
+    /// 引数は複製したシーン（Scene）です。返り値はありません。
+    /// </summary>
+    internal static void Attach(Scene scene)
+    {
+        var array=scene.GetRootGameObjects().SelectMany(root=>root.GetComponentsInChildren<Station>()).OrderBy(k=>k.name).ToArray();
+        ToyosuTerrace.VerifySeatLayout(array.Select(s=>s.transform));
+        var tester=new GameObject("実機の座位計測");SceneManager.MoveGameObjectToScene(tester,scene);
+        var witness=tester.AddUdonSharpComponent<ToyosuAvatarSeatWitness>();
+        witness.chairs=new VRC.SDKBase.VRCStation[]{array[array.Length/7],array[array.Length/2],array[array.Length*6/7]};
+        UdonSharpEditorUtility.CopyProxyToUdon(witness);
     }
 
     // ----------------------------------------
@@ -59,7 +75,7 @@ public static class ToyosuSeatTrial
     {
         try
         {
-            if (EditorApplication.timeSinceStartup - SessionState.GetFloat(ActiveKey + ".開始", 0) > 180)
+            if (EditorApplication.timeSinceStartup - SessionState.GetFloat(ActiveKey + ".開始", 0) > 120+ToyosuTerrace.SeatLayout.Count*.9f)
                 throw new TimeoutException("シミュレーターの試遊が制限時間を超えました。対象席 " + (index + 1));
             if (!EditorApplication.isPlaying || !ClientSimMain.HasInstance() ||
                 !Networking.IsNetworkSettled || Networking.LocalPlayer == null) return;
@@ -69,7 +85,7 @@ public static class ToyosuSeatTrial
             if (stations == null)
             {
                 stations = UnityEngine.Object.FindObjectsOfType<Station>().OrderBy(s => s.name).ToArray();
-                if (stations.Length != 64) throw new InvalidOperationException("検出した席数は " + stations.Length + " です。");
+                ToyosuTerrace.VerifySeatLayout(stations.Select(s=>s.transform));
             }
             var station = stations[index];
             if (!station.GetComponent<UdonBehaviour>().HasDoneStart) return;
@@ -131,7 +147,7 @@ public static class ToyosuSeatTrial
             throw new InvalidOperationException(station.name + " の通常の離席操作・移動先を確認できません。");
         phase = 0;
         if (++index < stations.Length) return;
-        Debug.Log("着席試遊に合格しました。６４席すべてで視線の到達、Ｕｄｏｎ選択、着席維持、移動入力による離席を確認しました。");
+        Debug.Log($"着席試遊に合格しました。全{stations.Length}席で視線の到達、Ｕｄｏｎ選択、着席維持、移動入力による離席を確認しました。");
         Finish(0);
     }
 

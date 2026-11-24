@@ -180,7 +180,7 @@ public static class ToyosuWaterReflection
             {
                 if (!renderer.enabled) continue;
                 var original = renderer.sharedMaterials;
-                if (original.Any(m => m && m.shader.name == "豊洲/園灯の光芒"))
+                if (original.Any(m => m && (m.shader.name == "豊洲/園灯の光芒" || m.shader.name == ToyosuLandBoundary.ShaderName)))
                 {
                     halos.Add(renderer);
                     renderer.enabled = false;

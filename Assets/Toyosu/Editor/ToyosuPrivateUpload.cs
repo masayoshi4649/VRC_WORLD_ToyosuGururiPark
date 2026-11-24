@@ -25,7 +25,8 @@ public static partial class ToyosuPrivateUpload
     private const string LocalReceipt = "Build/ローカル検証.json";
     private const string Report = "Build/非公開アップロード.json";
     private const string Thumbnail = "Build/夜のベンチ.png";
-    private const string WorldDescription = "豊洲ぐるり公園の水際にある階段状のベンチに座って、東京湾の夜景を眺められます。\n\n" +
+    private const string WorldDescription = "豊洲ぐるり公園の水際にある階段状のベンチに座って、東京湾の夜景を眺められます。" +
+        "テント内の音声は隔離されます。\n\n" +
         "Created By KUSOPANDA\nhttps://github.com/masayoshi4649/VRC_WORLD_ToyosuGururiPark";
     private enum SdkOperation { CreatePrivate, Update, Publish }
     private static bool running;

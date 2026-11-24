@@ -42,7 +42,9 @@ Material:
         m_Offset: {x: 0, y: 0}
     m_Ints: []
     m_Floats:
-    - _WaveStrength: 0.55
+    - _FoamStrength: 1
+    - _WaveStrength: 2
+    - _WaveTime: -1
     m_Colors:
     - _FireworkLight: {r: 0, g: 0, b: 0, a: 0}
     - _FireworkOrigin: {r: 0, g: 0, b: 0, a: 0}

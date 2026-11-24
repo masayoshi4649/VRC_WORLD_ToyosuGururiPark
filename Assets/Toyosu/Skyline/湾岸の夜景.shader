@@ -122,6 +122,10 @@ Shader "豊洲/湾岸の夜景"
                 }
                 else if(kind<16.5)
                 {
+                    // 南東沿岸は東京都の測量から復元した遊歩道・芝生・護岸の高さを表示する。
+                    float2 shore=p.xz-float2(-13.21,-28.49);
+                    float2 park=float2(dot(shore,float2(.635,-.7725)),dot(shore,float2(.7725,.635)));
+                    if (all(park>=0.) && all(park<=float2(375.5,60.))) discard;
                     c = NightColor(half3(.085,.099,.106) * (.78+.20*n.y));
                     float2 rel=p.xz-float2(250.,100.);
                     float a=dot(rel,float2(.76822,.64018)),d=dot(rel,float2(-.64018,.76822));

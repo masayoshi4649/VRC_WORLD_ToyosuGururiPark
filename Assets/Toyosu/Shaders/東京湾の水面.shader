@@ -9,7 +9,9 @@ Shader "Toyosu/HarbourWater"
         _HarbourReflection ("反射する街並み",2D)="black" {}
         _ReflectionOrigin ("反射撮影位置",Vector)=(0,0,0,0)
         _ReflectionCoverage ("対岸写真の方位",2D)="black" {}
-        _WaveStrength ("水面の傾き",Range(0,2))=.55
+        _WaveStrength ("水面の傾き",Range(0,3))=2.0
+        _FoamStrength ("時折砕ける波頭",Range(0,1))=1
+        [HideInInspector] _WaveTime ("撮影時の秒数",Float)=-1
     }
     SubShader
     {
@@ -25,9 +27,17 @@ Shader "Toyosu/HarbourWater"
             #include "UnityCG.cginc"
             #include "反射の参照.cginc"
             sampler2D _Shore,_Ripple;
-            float _WaveStrength;
+            float _WaveStrength,_FoamStrength,_WaveTime;
             float4 _FireworkLight, _FireworkOrigin;
             struct O { float4 pos:SV_POSITION; float3 world:TEXCOORD0; UNITY_VERTEX_OUTPUT_STEREO };
+            /*
+             * 風向きの異なる二つのうねりの位相を求めます。
+             * 引数 p（float2）は水平位置、time（float）は経過秒です。返り値（float2）は位相です。
+             */
+            float2 WavePhase(float2 p,float time)
+            {
+                return float2(dot(p,float2(.32,.42))-time*1.12,dot(p,float2(.53,-.17))-time*.86);
+            }
             /*
              * 水面頂点を投影します。
              * 引数はモデル座標（appdata_base）。返り値は座標一式（O）。
@@ -35,7 +45,12 @@ Shader "Toyosu/HarbourWater"
             O vert(appdata_base v)
             {
                 UNITY_SETUP_INSTANCE_ID(v); O o; UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(o);
-                o.pos=UnityObjectToClipPos(v.vertex); o.world=mul(unity_ObjectToWorld,v.vertex).xyz; return o;
+                o.world=mul(unity_ObjectToWorld,v.vertex).xyz;
+                float2 edge=min(o.world.xz+160,112-o.world.xz);
+                float relief=smoothstep(0,18,min(edge.x,edge.y));
+                float2 phase=WavePhase(o.world.xz,_WaveTime<0?_Time.y:_WaveTime);
+                o.world.y+=dot(sin(phase),float2(.073,.037))*relief*_WaveStrength;
+                o.pos=mul(UNITY_MATRIX_VP,float4(o.world,1)); return o;
             }
             // ----------------------------------------
             /*
@@ -47,7 +62,7 @@ Shader "Toyosu/HarbourWater"
                 UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(i);
                 float3 v=normalize(i.world-_WorldSpaceCameraPos);
                 float2 p=i.world.xz;
-                float time=_Time.y;
+                float time=_WaveTime<0?_Time.y:_WaveTime;
                 float dist=distance(_WorldSpaceCameraPos,i.world);
                 float2 baseUV=float2(dot(p,float2(-.136,.991)),dot(p,float2(-.991,-.136)))/18;
                 float2 current=baseUV+float2(.0065,-.0105)*time;
@@ -69,11 +84,19 @@ Shader "Toyosu/HarbourWater"
                 float gust=.94+.14*sin(dot(p,float2(.031,.022))-time*.31)
                                +.08*sin(dot(p,float2(-.019,.043))+time*.22);
                 float2 slope=float2(primary*.095+fine*.038+swell*.018,crossWave*.079+swell*.047)*gust;
+                float2 phase=WavePhase(p,time);
+                slope-=.073*float2(.32,.42)*cos(phase.x)+.037*float2(.53,-.17)*cos(phase.y);
                 float3 normal=normalize(float3(slope.x*_WaveStrength,1,slope.y*_WaveStrength));
                 float3 reflected=ToyosuReflectedHarbour(i.world,_WorldSpaceCameraPos,normal,
                     .35+saturate(dist/250)*.55);
                 float fresnel=.18+.47*pow(saturate(grazing),4);
                 float3 c=base*(.72+ripple*.55)+reflected*fresnel+light*.22*glints;
+                // 風の強い帯で二つの波の山が重なった瞬間だけ、波頭に途切れた細い泡が現れます。
+                float crest=dot(sin(phase),float2(.68,.32));
+                float breaks=smoothstep(.87,.97,crest+.13*primary)*smoothstep(1.005,1.105,gust);
+                float lace=smoothstep(-.04,.20,fine+.64*crossWave+.31*primary);
+                float foam=breaks*lace*(1-smoothstep(58,168,dist))*saturate(_WaveStrength)*_FoamStrength;
+                c=lerp(c,float3(.43,.52,.59),foam*.84);
                 // 夜景の鏡像に加えて、その瞬間に開いた玉の光が波頭に細長く反射します。
                 if (_FireworkLight.w > .001)
                 {

@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Net.Http;
 using System.Threading.Tasks;
 using Newtonsoft.Json.Linq;
 using UnityEditor;
@@ -108,7 +109,11 @@ public static partial class ToyosuPrivateUpload
             result["説明文"] = current.World.Description;
             result["説明文の保存形式"] = current.World.Description == WorldDescription ? "指定した原文" : "VRChatによる改行とURL記号の変換";
             // 型付きのSDK応答は時刻の再解析でタイムゾーンと小数秒を落とすため、配信元のJSONから日付を保存します。
-            var listing = await VRCApi.Get<JObject>("worlds/" + id, forceRefresh: true);
+            // SDKは同じURLを型付きでキャッシュするため、同じ型で取得し、日付だけ応答本文から読み取ります。
+            var response = await VRCApi.MakeRequestWithResponse<object, VRCWorld>("worlds/" + id, HttpMethod.Get, forceRefresh: true);
+            JObject listing;
+            using (var message = response.responseMessage)
+                listing = JObject.Parse(await message.Content.ReadAsStringAsync());
             if (listing.Value<string>("id") != id || listing.Value<string>("releaseStatus") != desiredScope)
                 throw new InvalidDataException("公開日の取得中にワールドの配信情報が変わりました。");
             result["Community Labs公開日"] = ReportDate(listing["labsPublicationDate"]);

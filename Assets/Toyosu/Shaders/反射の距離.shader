@@ -42,6 +42,12 @@ Shader "Hidden/Toyosu/ReflectionDistance"
             {
                 clip(tex2D(_MainTex, i.uv).a - _Cutoff);
                 float3 p = i.worldKind.xyz;
+                if (_City>.5 && abs(i.worldKind.w-16.)<.5)
+                {
+                    float2 shore=p.xz-float2(-13.21,-28.49);
+                    float2 park=float2(dot(shore,float2(.635,-.7725)),dot(shore,float2(.7725,.635)));
+                    if (all(park>=0.) && all(park<=float2(375.5,60.))) discard;
+                }
                 if (_City > .5 && i.worldKind.w < 15.5 && dot(p.xz,p.xz) > 250.0*250.0)
                 {
                     float2 eye = _WorldSpaceCameraPos.xz;

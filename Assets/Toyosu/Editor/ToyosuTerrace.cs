@@ -7,16 +7,21 @@ using UnityEditor;
 using UnityEngine;
 using VRC.SDK3.Components;
 using VRC.Udon;
+using UdonSharpEditor;
 
 /// <summary>東京都点群の測量断面に沿って、海側の段床・遊歩道・転落防止柵を組み立てます。</summary>
-internal sealed class ToyosuTerrace
+internal sealed partial class ToyosuTerrace
 {
     static readonly Vector3 Up = Vector3.up;
     static readonly JObject Survey=JObject.Parse(File.ReadAllText("Survey/北西角.json"));
     static readonly JToken Section=Survey["列の断面"];
     static readonly Vector3[] Lip = { P(12.55f,18.34f),Point(Survey["最下段の北南折点"][0]),Point(Survey["最下段の北南折点"][1]),P(6.95f,-37.80f) };
-    static readonly Vector3[] Quay = { P(93.7f,98.95f),Point(Survey["護岸角の北南折点"][0]),Point(Survey["護岸角の北南折点"][1]),P(62.0f,-119.99f) };
-    internal static readonly Vector3[] Boundary=Survey["陸地に限定した歩行範囲"].Select(Point).ToArray();
+    static readonly Vector3[] Quay = { P(93.7f,98.95f),Point(Survey["護岸角の北南折点"][0]),Point(Survey["護岸角の北南折点"][1]),P(225.773f,-317.930f) };
+    static readonly JObject Shore=JObject.Parse(File.ReadAllText("Survey/南東護岸.json"));
+    static readonly JObject Paths=JObject.Parse(File.ReadAllText("Survey/階段脇とテント前の園路.json"));
+    internal static readonly float WalkingEnd=(float)Shore["南東方向の通行端"];
+    internal static readonly Vector3[] Boundary=Shore["全体の平面外周"].Select(Point).ToArray();
+    static readonly Vector3[][] FloorCells=Shore["切り取り用の凸区画"].Select(cell=>cell.Select(Point).ToArray()).ToArray();
     static readonly float[] Level=Section["海からの順の座面・上端の概略標高"].ToObject<float[]>();
     static readonly float[] Aisles=Section["中央辺の横断小階段の中心北距"].ToObject<float[]>();
     static readonly float Pitch=(float)Section["列の中心間隔"], Promenade=(float)Section["海側の遊歩道標高"];
@@ -77,13 +82,32 @@ internal sealed class ToyosuTerrace
     internal static float Clearance(Vector3 p)
     {
         float distance=float.PositiveInfinity;
-        for (int i=0; i<Boundary.Length; i++)
+        bool inside=false;
+        p.y=0;
+        for(int i=0;i<Boundary.Length;i++)
         {
-            var a=Boundary[i];
-            var n=Vector3.Cross(Up,(Boundary[(i+1)%Boundary.Length]-a).normalized);
-            distance=Mathf.Min(distance,Vector3.Dot(n,p-a));
+            var a=Boundary[i];var b=Boundary[(i+1)%Boundary.Length];
+            var d=b-a;float u=Mathf.Clamp01(Vector3.Dot(p-a,d)/d.sqrMagnitude);
+            distance=Mathf.Min(distance,(p-a-u*d).sqrMagnitude);
+            if((a.z>p.z)!=(b.z>p.z) && p.x<a.x+(b.x-a.x)*(p.z-a.z)/(b.z-a.z))inside=!inside;
         }
-        return distance;
+        return Mathf.Sqrt(distance)*(inside?1f:-1f);
+    }
+
+    /// <summary>
+    /// 南北の折点を通る実測の護岸天端までの平面距離を求めます。
+    /// 引数 point（Vector3）は調べる位置。返り値（float）は最寄りの海際までの距離（m）です。
+    /// </summary>
+    internal static float QuayDistance(Vector3 point)
+    {
+        point.y=0; float nearest=float.PositiveInfinity;
+        for(int i=1;i<Quay.Length;i++)
+        {
+            var start=Quay[i-1]; var along=Quay[i]-start;
+            float t=Mathf.Clamp01(Vector3.Dot(point-start,along)/along.sqrMagnitude);
+            nearest=Mathf.Min(nearest,(point-start-t*along).sqrMagnitude);
+        }
+        return Mathf.Sqrt(nearest);
     }
 
     /// <summary>
@@ -111,31 +135,39 @@ internal sealed class ToyosuTerrace
     /// 移動範囲で床面を切り取り、衝突形状に加えます。
     /// 引数は凸な平面の頂点（Vector3[]）。返り値はありません。
     /// </summary>
-    void Floor(params Vector3[] corners)
+    void Floor(params Vector3[] corners)=>BoundedSurface(walkable,Up,corners);
+
+    /// <summary>
+    /// 支持面または鉛直な蹴込みを歩行外周の中へ切り、元の面向きのまま収録します。
+    /// 引数は出力先（ToyosuMesh）、面の外側（Vector3）、多角形の頂点（Vector3[]）。返り値はありません。
+    /// </summary>
+    static void BoundedSurface(ToyosuMesh mesh,Vector3 outward,params Vector3[] corners)
     {
-        var poly=new List<Vector3>(corners);
-        for (int i=0; i<Boundary.Length; i++)
+        foreach(var cell in FloorCells)
         {
-            var a=Boundary[i];
-            poly=Clip(poly,a,Vector3.Cross(Up,Boundary[(i+1)%Boundary.Length]-a));
+            var poly=new List<Vector3>(corners);
+            for(int i=0;i<cell.Length && poly.Count>0;i++)
+            {
+                var a=cell[i];
+                poly=Clip(poly,a,Vector3.Cross(Up,cell[(i+1)%cell.Length]-a));
+            }
+            for(int i=1;i+1<poly.Count;i++)mesh.Quad(poly[0],poly[i],poly[i+1],poly[i+1],outward);
         }
-        for (int i=1; i+1<poly.Count; i++)
-            walkable.Quad(poly[0],poly[i],poly[i+1],poly[i+1],Up);
     }
 
     // ----------------------------------------
 
     /// <summary>
-    /// 広場で触れられる上段の手すりに、描画した支柱と握りの太さで当たりを設けます。
-    /// 引数は始点・終点（Vector3、ワールド座標）、半径（float、m）です。返り値はありません。
+    /// 歩ける範囲の手すりに、描画した支柱と握りの太さで当たりを設けます。
+    /// 引数は始点・終点（Vector3、ワールド座標）、半径（float、m）、部材名（string）です。返り値はありません。
     /// </summary>
-    void GuardContact(Vector3 start, Vector3 end, float radius)
+    void GuardContact(Vector3 start, Vector3 end, float radius,string label="上段手すりの接触")
     {
         var direction=end-start;
         if(direction.sqrMagnitude<.000001f) return;
         var center=(start+end)*.5f;
         if(Clearance(center)<-radius) return;
-        var node=new GameObject("上段手すりの接触").transform;
+        var node=new GameObject(label).transform;
         node.SetParent(root,false);
         node.SetPositionAndRotation(center,Quaternion.FromToRotation(Vector3.up,direction.normalized));
         var collider=node.gameObject.AddComponent<CapsuleCollider>();
@@ -166,36 +198,7 @@ internal sealed class ToyosuTerrace
         Floor(a,b,c,d);
         if (side==0) Surface("縦張りの蹴込み").Quad(a,d,d-Up*(height-Promenade),a-Up*(height-Promenade),-line);
         if (side==2) Surface("縦張りの蹴込み").Quad(b,c,c-Up*(height-Promenade),b-Up*(height-Promenade),line);
-        if (row%2==1)
-        {
-            int lights=side==1?4:2;
-            for (int j=0;j<lights;j++)
-            {
-                var p=Vector3.Lerp(a,b,(j+.5f)/lights)-Up*.18f-inland*.013f;
-                ToyosuWorld.Footlights.Add(p-inland*.55f);
-                Surface("照明の筐体").Box(p,line*.49f,Up*.106f,inland*.016f);
-                Surface("乳白の灯り").Box(p+Up*.055f-inland*.018f,line*.41f,Up*.014f,inland*.003f);
-            }
-        }
-        if (side==1 && row+1<Level.Length)
-        {
-            foreach (float z in Aisles)
-            {
-                // 上段へ向かう細い階段は各座面を三つの蹴上げに分けます。
-                float t=(z-Lip[side].z)/(Lip[side+1].z-Lip[side].z);
-                var origin=Vector3.Lerp(a,b,t);
-                float stepRise=(Level[row+1]-height)/3;
-                for (int k=1;k<=2;k++)
-                {
-                    float depth=Pitch/3;
-                    var top=origin+inland*((k+.5f)*depth)+Up*(k*stepRise);
-                    Surface("段床の長尺板").Box(top-Up*(k*stepRise*.5f),line*.58f,Up*(k*stepRise*.5f),inland*(depth*.5f));
-                    Surface("段鼻の縁金").Box(top-inland*(depth*.5f)-Up*.012f,line*.58f,Up*.013f,inland*.01f);
-                    Floor(top-line*.58f-inland*(depth*.5f),top+line*.58f-inland*(depth*.5f),
-                        top+line*.58f+inland*(depth*.5f),top-line*.58f+inland*(depth*.5f));
-                }
-            }
-        }
+        if(side==1) CrossingSteps(row);
     }
 
     /// <summary>
@@ -209,50 +212,31 @@ internal sealed class ToyosuTerrace
         PrefabUtility.UnpackPrefabInstance(go,PrefabUnpackMode.Completely,InteractionMode.AutomatedAction);
         var model=go.GetComponentInChildren<MeshRenderer>();
         if (model!=null) UnityEngine.Object.DestroyImmediate(model.gameObject);
-        go.name="海を望む座席 "+(++seatCount).ToString("00");
-        go.transform.SetPositionAndRotation(point-Up*.43f,Quaternion.LookRotation(forward));
+        go.name="海を望む座席 "+(++seatCount).ToString("000");
+        go.transform.SetPositionAndRotation(point,Quaternion.LookRotation(forward));
         var station=go.GetComponent<VRCStation>();
-        // 公式椅子の足元原点から水平座面までの距離を、段床の天端から引きます。
-        station.stationEnterPlayerLocation.position=point-Up*.6393f;
-        station.stationExitPlayerLocation.localPosition=new Vector3(0,.47f-drop,.63f);
+        // 板の前端から16 cmの位置に腰を置き、標準座位を基準に各アバターの腿の骨で微調整します。
+        station.stationEnterPlayerLocation.localPosition=new Vector3(0,-.405f,0);
+        station.stationExitPlayerLocation.localPosition=new Vector3(0,.042f-drop,.67f);
         var trigger=go.GetComponent<BoxCollider>();
-        trigger.center=new Vector3(0,.55f,0);
-        trigger.size=new Vector3(.77f,.38f,.49f);
+        trigger.center=new Vector3(0,.075f,-.035f);
+        trigger.size=new Vector3(.83f,.19f,.45f);
         go.GetComponent<UdonBehaviour>().interactText="腰掛ける";
+        var fit=go.AddUdonSharpComponent<ToyosuSeatFit>();
+        fit.enter=station.stationEnterPlayerLocation;
+        fit.restingPosition=fit.enter.localPosition;
+        fit.surfaceHeight=0;
+        UdonSharpEditorUtility.CopyProxyToUdon(fit);
     }
 
     /// <summary>
-    /// 4列に16席ずつを振り分け、小階段・角・境界を空けます。
-    /// 引数はありません。返り値はありません。
+    /// 全段で小階段の間に五席ずつを設け、翼と両端は有効長に従って割り付けます。
+    /// 引数はありません。返り値はありません（void）。
     /// </summary>
     void Stations()
     {
-        foreach (int row in new[] {1,3,5,7})
-        {
-            var choices=new List<Vector3>();
-            var headings=new List<Vector3>();
-            for (int side=0;side<3;side++)
-            {
-                var a=Offset(Lip,side,row*Pitch)+Up*Level[row];
-                var b=Offset(Lip,side+1,row*Pitch)+Up*Level[row];
-                var tangent=(b-a).normalized;
-                var outward=Vector3.Cross(Up,tangent);
-                for (float along=1.3f; along<Vector3.Distance(a,b)-1; along+=1.2f)
-                {
-                    var p=a+tangent*along-outward*.23f;
-                    if (Clearance(p)<1.15f || Clearance(p+outward*.65f)<.6f) continue;
-                    float t=along/Vector3.Distance(a,b);
-                    if (side==1 && Array.Exists(Aisles,z=>Mathf.Abs(Mathf.Lerp(Lip[1].z,Lip[2].z,t)-z)<1.18f)) continue;
-                    choices.Add(p); headings.Add(outward);
-                }
-            }
-            if (choices.Count<16) throw new InvalidOperationException("安全に着席できる区間が不足しています。");
-            for (int j=0;j<16;j++)
-            {
-                int index=Mathf.FloorToInt((j+.5f)*choices.Count/16);
-                Seat(choices[index],headings[index],Level[row]-Level[row-1]);
-            }
-        }
+        foreach(var place in SeatLayout)
+            Seat(place.Position,place.Forward,Level[place.Row]-(place.Row==0 ? Promenade : Level[place.Row-1]));
     }
 
     // ----------------------------------------
@@ -277,11 +261,17 @@ internal sealed class ToyosuTerrace
         Surface("護岸の石").Quad(a+Up*.012f,b+Up*.012f,nearB,nearA,Up);
         float length=Vector3.Distance(a,b);
         int spans=Mathf.CeilToInt(length/2);
+        var railA=Offset(Quay,side,.18f)+Up*Promenade;
+        var railB=Offset(Quay,side+1,.18f)+Up*Promenade;
+        var reachableRail=new ToyosuMesh();
+        var distantRail=Surface("塗装鋼の柵");
         for (int j=0;j<spans;j++)
         {
-            var start=Vector3.Lerp(a,b,(float)j/spans)+land*.18f;
-            var end=Vector3.Lerp(a,b,(j+1f)/spans)+land*.18f;
-            var steel=Surface("塗装鋼の柵");
+            // 隣り合う辺は同じ折れ点で接続します。徒歩で触れる区画だけ実物と同じ三角形に衝突を付けます。
+            var start=Vector3.Lerp(railA,railB,(float)j/spans);
+            var end=Vector3.Lerp(railA,railB,(j+1f)/spans);
+            float halfSpan=Vector3.Distance(start,end)*.5f;
+            var steel=Clearance((start+end)*.5f)>=-(halfSpan+.08f) ? reachableRail : distantRail;
             steel.Box(start+Up*.55f,line*.032f,Up*.55f,land*.031f);
             steel.Box(start+Up*.021f,line*.073f,Up*.021f,land*.065f);
             steel.Tube(start+Up*1.1f,end+Up*1.1f,.031f,12);
@@ -293,6 +283,7 @@ internal sealed class ToyosuTerrace
                 steel.Box(pos+Up*.535f,line*.009f,Up*.423f,land*.011f);
             }
         }
+        reachableRail.Save(root,"海側の実物柵・"+new[]{"北側","折れの中央","南側"}[side],ToyosuWorld.SurfaceMaterial("塗装鋼の柵"),true);
         for (float s=3.5f;s<length-.6f;s+=7.8f)
         {
             float f=s/length;
@@ -347,7 +338,18 @@ internal sealed class ToyosuTerrace
                 var q=Vector3.Lerp(a,b,(j+1f)/spans)+Up*Level[7];
                 // 上り口の部分は広場に抜けられるよう手すりが途切れます。
                 if (i==1 && Array.Exists(Aisles,z=>Mathf.Abs(Mathf.Lerp(Lip[1].z,Lip[2].z,(j+.5f)/spans)-z)<1.25f)) continue;
-                if (i == 2 && (j == 1 || j == 2)) ToyosuShowPanel.MarkSpan(root, p, q, j == 2);
+                // 階段の開口に挟まれた西側の二枠へ、再生操作とプレイリストを並べます。
+                if (i==1 && (j==10 || j==11))
+                {
+                    string plate=j==11 ? ToyosuShowPanel.RailName : ToyosuShowPanel.InputRailName;
+                    ToyosuShowPanel.MarkSpan(root,p,q,plate);
+                }
+                // 広場から海を向いたとき、区画番号が小さい方が右になります。
+                if (i==2 && (j==0 || j==2 || j==4))
+                {
+                    string board=j==0 ? ToyosuShowPanel.ToolsName : j==2 ? ToyosuShowPanel.FireRailName : ToyosuShowPanel.SparklerRailName;
+                    ToyosuShowPanel.MarkSpan(root,p,q,board);
+                }
                 steel.Tube(p,p+Up*.94f,.03f);
                 steel.Tube(q,q+Up*.94f,.03f);
                 steel.Tube(p+Up*.94f,q+Up*.94f,.031f);
@@ -357,12 +359,27 @@ internal sealed class ToyosuTerrace
             }
         }
         // 測量色の舗装境界まで描き、斜めの柵際で三次元点群の粗い面が表に出るのを防ぎます。
-        foreach(var triangle in Survey["園内環境の復元"]["上段舗装の取合い"]["三角形"])
+        foreach(var triangle in Paths["既存広場の舗装三角形"])
         {
             var corners=triangle.Select(point=>Point(point)+Up*Level[7]).ToArray();
             Surface("上段の広場").Quad(corners[0],corners[1],corners[2],corners[2],Up);
             Floor(corners);
         }
+        var apron=Paths["テント前の頂点"].Select(p=>new Vector3((float)p[0],(float)p[1],(float)p[2])).ToArray();
+        foreach(var indices in Paths["テント前の面"])
+        {
+            var a=apron[(int)indices[0]];var b=apron[(int)indices[1]];var c=apron[(int)indices[2]];
+            Surface("上段の広場").Quad(a,b,c,c,Up);
+            Floor(a,b,c);
+        }
+        // ----------------------------------------
+        foreach(var part in Paths["手すりの部材"])
+        {
+            var a=new Vector3((float)part[0],(float)part[1],(float)part[2]);
+            var b=new Vector3((float)part[3],(float)part[4],(float)part[5]);
+            GuardContact(a,b,(float)part[6],"坂道と階段の手すり接触");
+        }
+        var retaining=new ToyosuMesh();
         foreach(var surface in ToyosuGarden.WalkingSurfaces())
         {
             var positions=surface.sharedMesh.vertices;
@@ -371,21 +388,16 @@ internal sealed class ToyosuTerrace
             {
                 var a=positions[indices[i]]; var b=positions[indices[i+1]]; var c=positions[indices[i+2]];
                 // 植樹ますの縁石だけを選び、同じ描画材のテーブル・什器・低木を歩行床に含めません。
-                if(surface.name=="植えます・枝・調度" && (a.y<5.505f || a.y>5.525f || Mathf.Abs(a.y-b.y)>.001f || Mathf.Abs(a.y-c.y)>.001f)) continue;
-                if(Vector3.Cross(b-a,c-a).normalized.y<.55f) continue;
+                if(!ToyosuGarden.Supports(surface.name,a,b,c))continue;
+                var normal=Vector3.Cross(b-a,c-a).normalized;
+                if(surface.name=="翼端の一般階段・スロープ・縁石" && Mathf.Abs(normal.y)<.35f)
+                    BoundedSurface(retaining,normal,a,b,c);
+                if(normal.y<.55f) continue;
                 Floor(a,b,c);
             }
         }
-        var limits=new GameObject("移動範囲・海側と陸側の境界").transform;
-        limits.SetParent(root,false);
-        for(int i=0;i<Boundary.Length;i++)
-        {
-            var a=Boundary[i]; var b=Boundary[(i+1)%Boundary.Length];
-            var go=new GameObject("境界 "+(i+1));
-            go.transform.SetParent(limits,false);
-            go.transform.SetPositionAndRotation((a+b)/2+Up*12f,Quaternion.LookRotation(b-a));
-            go.AddComponent<BoxCollider>().size=new Vector3(.12f,30f,(b-a).magnitude+.14f);
-        }
+        retaining.Save(root,"翼端の擁壁と蹴込みの当たり",null,true);
+        ToyosuLandBoundary.Build(root,Boundary);
     }
 
     /// <summary>
@@ -422,7 +434,7 @@ internal sealed class ToyosuTerrace
     // ----------------------------------------
 
     /// <summary>
-    /// 近景一式と64席を保存します。
+    /// 近景一式と、段ごとの全座席を保存します。
     /// 引数はありません。返り値はありません。
     /// </summary>
     internal void Build()
@@ -435,12 +447,30 @@ internal sealed class ToyosuTerrace
             for(int row=0; row<Level.Length; row++) Tier(side,row);
         }
         Plaza();
+        var shore=ToyosuShoreImporter.FloorMesh();
+        var shoreVertices=shore.vertices;var shoreIndices=shore.triangles;
+        var cut=ToyosuTentRoom.Origin+ToyosuTentRoom.Along*WalkingEnd;
+        for(int i=0;i<shoreIndices.Length;i+=3)
+        {
+            var a=shoreVertices[shoreIndices[i]];var b=shoreVertices[shoreIndices[i+1]];var c=shoreVertices[shoreIndices[i+2]];
+            var inward=-ToyosuTentRoom.Along;
+            float da=Vector3.Dot(a-cut,inward),db=Vector3.Dot(b-cut,inward),dc=Vector3.Dot(c-cut,inward);
+            if(da<0 && db<0 && dc<0)continue;
+            if(da>=0 && db>=0 && dc>=0)walkable.Quad(a,b,c,c,Up);
+            else
+            {
+                var clipped=Clip(new List<Vector3>{a,b,c},cut,inward);
+                for(int j=1;j+1<clipped.Count;j++)walkable.Quad(clipped[0],clipped[j],clipped[j+1],clipped[j+1],Up);
+            }
+        }
+        for(int room=0;room<2;room++)Floor(ToyosuTentRoom.FloorCorners(room));
         FloorCredits();
         Stations();
         Ring(Vector3.Lerp(Quay[1],Quay[2],.72f),(Quay[2]-Quay[1]).normalized);
         Ring(Vector3.Lerp(Quay[0],Quay[1],.86f),(Quay[1]-Quay[0]).normalized);
         foreach(var surface in surfaces)
             surface.Value.Save(root,surface.Key,ToyosuWorld.SurfaceMaterial(surface.Key));
-        walkable.Save(root,"赤枠内の歩行面",null,true);
+        var floor=walkable.Save(root,"赤枠内の歩行面",null,true).GetComponent<MeshCollider>();
+        ToyosuLandBoundary.Fill(root,floor.sharedMesh);
     }
 }

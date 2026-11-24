@@ -39,6 +39,17 @@ internal sealed class ToyosuMesh
     // ----------------------------------------
 
     /// <summary>
+    /// 測量済みの索引付き地盤を、法線と共有頂点を保持したまま同一の歩行床へ追加します。
+    /// 引数は測地原点を共有するメッシュ（Mesh）です。返り値はありません。
+    /// </summary>
+    internal void Append(Mesh source)
+    {
+        int start=vertices.Count;
+        vertices.AddRange(source.vertices);normals.AddRange(source.normals);uv.AddRange(source.uv);
+        foreach(int index in source.triangles)indices.Add(start+index);
+    }
+
+    /// <summary>
     /// 直方体の六面を部材に加えます。
     /// 引数は中心と直交する三方向の半幅（Vector3）。
     /// 返り値はありません。

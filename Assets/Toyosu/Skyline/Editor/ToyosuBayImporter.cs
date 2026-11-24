@@ -9,7 +9,7 @@ using UnityEngine.Rendering;
 /// <summary>
 /// 公開都市データを量子化した区画から静的な東京湾の表示モデルを取り込みます。
 /// </summary>
-[ScriptedImporter(2, "toyosubay")]
+[ScriptedImporter(3, "toyosubay")]
 public sealed class ToyosuBayImporter : ScriptedImporter
 {
     private const string ShaderPath = "Assets/Toyosu/Skyline/湾岸の夜景.shader";
@@ -121,9 +121,14 @@ public sealed class ToyosuBayImporter : ScriptedImporter
             vertices[i] = new Vector3(reader.ReadInt16(), reader.ReadInt16(), reader.ReadInt16()) / 30f;
             indices[i] = i;
         }
+        var oldShed=new Bounds(new Vector3(34.191f,7.459f,-40.599f),new Vector3(2.82f,2.82f,2.36f));
         for (int i = 0; i < count; i += 3)
         {
             byte kind = reader.ReadByte();
+            // 点群から作り直したテント2を横切る旧小屋の孤立した壁三面だけを除く。
+            if (index==59 && kind==0 && oldShed.Contains(vertices[i]+center) &&
+                oldShed.Contains(vertices[i+1]+center) && oldShed.Contains(vertices[i+2]+center))
+                indices[i+1]=indices[i+2]=indices[i];
             Vector3 normal = Vector3.Cross(vertices[i + 1] - vertices[i], vertices[i + 2] - vertices[i]).normalized;
             // 隣り合うほぼ垂直な外壁の窓目地を合わせるため、壁面方位を約2度単位に丸めます。
             float angle = Mathf.Round(Mathf.Atan2(normal.x, normal.z) * 90f / Mathf.PI) * Mathf.PI / 90f;

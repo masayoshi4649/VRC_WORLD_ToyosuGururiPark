@@ -137,7 +137,25 @@ public static class ToyosuWorld
         RenderSettings.ambientGroundColor=new Color(.19f,.17f,.17f);
         RenderSettings.fog=false;
         var water=new ToyosuMesh();
-        water.Quad(new Vector3(-7000,0,-7000),new Vector3(-7000,0,7000),new Vector3(7000,0,7000),new Vector3(7000,0,-7000),Vector3.up);
+        var coast=new List<float>{-7000};
+        for (int p=-160;p<=112;p+=2) coast.Add(p);
+        coast.Add(7000);
+        var vertices=new Vector3[coast.Count*coast.Count];
+        var triangles=new List<int>(6*(coast.Count-1)*(coast.Count-1));
+        for (int iz=0;iz<coast.Count;iz++)
+            for (int ix=0;ix<coast.Count;ix++)
+            {
+                int i=iz*coast.Count+ix;
+                vertices[i]=new Vector3(coast[ix],0,coast[iz]);
+                if (ix==0 || iz==0) continue;
+                int southwest=i-coast.Count-1;
+                triangles.AddRange(new[]{southwest,i-1,i,southwest,i,southwest+1});
+            }
+        var grid=new Mesh{vertices=vertices};
+        grid.SetTriangles(triangles,0);
+        grid.RecalculateNormals();
+        water.Append(grid);
+        Object.DestroyImmediate(grid);
         var material=new Material(Shader.Find("Toyosu/HarbourWater"));
         material.SetTexture("_Shore",AssetDatabase.LoadAssetAtPath<Texture2D>(Textures+"湾岸の反射色.png"));
         material.SetTexture("_Ripple",AssetDatabase.LoadAssetAtPath<Texture2D>(Textures+"湾の細波.png"));
@@ -208,6 +226,9 @@ public static class ToyosuWorld
         Illuminate(root);
         ToyosuWaterReflection.Bake(root);
         ToyosuShowPanel.Build(root);
+        var videos=root.GetComponentsInChildren<ToyosuVideoController>(true).OrderBy(video=>video.roomId).ToArray();
+        ToyosuParkPickups.Build(root);
+        ToyosuTentServices.Build(root,videos);
         Descriptor(root,worldId);
         if (!EditorSceneManager.SaveScene(scene,ScenePath)) throw new IOException("シーンを保存できませんでした。");
         EditorBuildSettings.scenes=new[]{new EditorBuildSettingsScene(ScenePath,true)};
@@ -233,7 +254,10 @@ public static class ToyosuWorld
         {
             Capture(cam,target,new Vector3(1.4f,4.92f,-7),new Vector3(-180,4,-137),59,"座席からの眺望");
             Capture(cam,target,new Vector3(-3.2f,3.60f,4.4f),new Vector3(-7.9f,3.15f,-14),73,"夜のベンチ");
+            ToyosuTerrace.StairPhoto(out var stairEye,out var stairFocus);
+            Capture(cam,target,stairEye,stairFocus,64,"小階段の正面と蹴込みの足元灯");
             Capture(cam,target,new Vector3(-16f,11.5f,10),new Vector3(3,3,-11),66,"段床と広場");
+            Capture(cam,target,new Vector3(-5.65f,3.58f,10.65f),new Vector3(-9.34f,2.73f,13.35f),66,"海側の柵の上桟と足元");
             var lookout=new Vector3(4.2f,5.87f,-11f);
             var bridge=lookout+Quaternion.Euler(1.3f,241,0)*Vector3.forward*1600;
             Capture(cam,target,lookout,bridge,26,"レインボーブリッジと水面");
@@ -245,14 +269,49 @@ public static class ToyosuWorld
             Capture(cam,target,southEdge,southEdge+Quaternion.Euler(12,196,0)*Vector3.forward,79,"南西の広場と足元");
             var panel=GameObject.Find(ToyosuShowPanel.RailName).transform;
             var panelEye=panel.position-panel.forward*1.62f+Vector3.up*.67f;
-            Capture(cam,target,panelEye,panel.position,43,"斜め柵の上映操作盤");
+            Capture(cam,target,panelEye,panel.position,43,"上段西側の柵の上映操作盤");
             var firePlate=GameObject.Find(ToyosuShowPanel.FireRailName).transform;
             Capture(cam,target,firePlate.position-firePlate.forward*1.62f+Vector3.up*.67f,firePlate.position,43,"斜め柵の花火スイッチ");
             var plaque=GameObject.Find("制作資料の銘板").transform;
             var plaqueEye=plaque.position-plaque.forward*.65f+Vector3.up*1.55f;
             Capture(cam,target,plaqueEye,plaque.position,40,"階段上部の床にある制作資料");
-            var boardsCenter=(panel.position+firePlate.position)*.5f;
-            Capture(cam,target,boardsCenter-panel.forward*3.0f+Vector3.up*.95f,boardsCenter,44,"上段広場の二枚の操作盤");
+            var entry=GameObject.Find(ToyosuShowPanel.InputRailName).transform;
+            var boardsCenter=(panel.position+entry.position)*.5f;
+            Capture(cam,target,boardsCenter-panel.forward*3.35f+Vector3.up*.82f,boardsCenter,47,"西側の柵の再生とプレイリスト");
+            var tent=ToyosuTentRoom.Get(0);
+            var room=tent.Root;
+            var inside=room.TransformPoint(new Vector3(-3.2f,1.3f,1.5f));
+            var rooms=Object.FindObjectOfType<ToyosuTentRooms>();
+            try
+            {
+                rooms.DisplayRoom(0,true,false);
+                Capture(cam,target,room.TransformPoint(new Vector3(-2.1f,1.43f,-3.4f)),tent.Controls.position,69,"談話室の室内");
+                rooms.DisplayRoom(0,true,true);
+                Capture(cam,target,inside,inside-room.forward*12f+room.right*.8f,72,"テントの室内から見た東京湾");
+            }
+            finally {rooms.DisplayRoom(0,false,false);}
+            Capture(cam,target,room.TransformPoint(new Vector3(-5f,3.9f,-12f)),ToyosuTentRoom.Get(1).Root.position+Vector3.up*1.2f,66,"海側から見た二つのテント");
+            for(int i=0;i<2;i++)
+            {
+                var entrance=ToyosuTentRoom.Get(i).Root;
+                Capture(cam,target,entrance.TransformPoint(new Vector3(-2.15f,1.48f,-7.2f)),
+                    entrance.TransformPoint(new Vector3(1.05f,.02f,-4.1f)),60,$"テント{i+1}の入口と舗装");
+            }
+            var sparklers=GameObject.Find(ToyosuShowPanel.SparklerRailName).transform;
+            ToyosuParkPickups.PreviewSparks(sparklers,(from,to)=>Capture(cam,target,from,to,52,"金色に広がるススキ花火"));
+            Capture(cam,target,firePlate.position-firePlate.forward*6.9f+Vector3.up*1.25f,firePlate.position,46,"南西の柵の花火とＶペン");
+            var quay=ToyosuTentRoom.Origin+ToyosuTentRoom.Along*40f+ToyosuTentRoom.Inland*5f+Vector3.up*3.60f;
+            Capture(cam,target,quay,quay-ToyosuTentRoom.Along*105f+ToyosuTentRoom.Inland*4f,62,"台場側の端から見た遊歩道");
+            var wingAlong=new Vector3(.635f,0,-.773f);var wingInland=new Vector3(.773f,0,.635f);
+            var wingOrigin=new Vector3(7.5f,0,-37.5f);
+            Capture(cam,target,wingOrigin+wingAlong*8.55f-wingInland*1.35f+Vector3.up*3.66f,
+                wingOrigin+wingAlong*16.1f+wingInland*1.8f+Vector3.up*3.10f,67,"坂道の下の開口と折返し");
+            Capture(cam,target,wingOrigin+wingAlong*8.35f+wingInland*9.25f+Vector3.up*7.06f,
+                wingOrigin+wingAlong*16.3f+wingInland*5.4f+Vector3.up*4.60f,65,"坂道の上の開口と園路");
+            var lowWalk=new Vector3(7.5f,0,-37.5f)+wingAlong*15f+wingInland*2.8f+Vector3.up*3.62f;
+            Capture(cam,target,lowWalk,lowWalk+wingInland*5.8f-wingAlong*4.1f+Vector3.up*.42f,76,"テント南西の園路から見た階段と擁壁");
+            var guardEye=ToyosuTentRoom.Origin+ToyosuTentRoom.Along*(ToyosuTerrace.WalkingEnd-1.32f)+ToyosuTentRoom.Inland*5.7f+Vector3.up*3.58f;
+            Capture(cam,target,guardEye,guardEye+ToyosuTentRoom.Along*5f+ToyosuTentRoom.Inland*2.1f-Vector3.up*.36f,72,"テント２の端に近づくと現れる規制帯");
             var upperWalk=new Vector3(9,6.94f,-6);
             Capture(cam,target,upperWalk,upperWalk+Quaternion.Euler(-2,78,0)*Vector3.forward*450,36,"公園から見た豊洲市場");
             Capture(cam,target,upperWalk,upperWalk+Quaternion.Euler(-2.8f,65,0)*Vector3.forward*450,19,"市場の銀色外装と窓");
@@ -272,8 +331,14 @@ public static class ToyosuWorld
             var original=sea.sharedMaterial;
             try
             {
-                smooth.SetFloat("_WaveStrength",0);
                 sea.sharedMaterial=smooth;
+                smooth.SetFloat("_WaveTime",13);
+                var shoreEye=new Vector3(2.6f,5.48f,-16);
+                var waves=new Vector3(-36f,.04f,-9f);
+                Capture(cam,target,shoreEye,waves,11,"護岸の白波");
+                smooth.SetFloat("_FoamStrength",0);
+                Capture(cam,target,shoreEye,waves,11,"同じ波頭の泡なし比較","Logs");
+                smooth.SetFloat("_WaveStrength",0);
                 Capture(cam,target,lookout,bridge,26,"平水時の反射検証","Logs");
             }
             finally { sea.sharedMaterial=original; Object.DestroyImmediate(smooth); }

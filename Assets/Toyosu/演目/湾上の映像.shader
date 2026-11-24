@@ -157,7 +157,7 @@ Shader "豊洲/湾上の映像"
                 float swell = sin(dot(sea, float2(-0.31, 0.63)) - time * 0.68);
                 float ripple = sin(dot(sea, float2(2.50, -1.40)) + time * 1.71 + swell);
                 float2 uv = (i.uv - 0.5) * float2(1.10, 1.22) + 0.5;
-                uv += float2(0.022 * ripple + 0.025 * swell, 0.078 * swell + 0.095 * wave);
+                uv += 3.0 * float2(0.022 * ripple + 0.025 * swell, 0.078 * swell + 0.095 * wave);
                 float2 edge = min(uv, 1.0 - uv);
                 float fade = smoothstep(0.0, 0.10, min(edge.x, edge.y));
                 float gleam = pow(saturate(0.43 + 0.31 * wave + 0.33 * ripple), 2.7);

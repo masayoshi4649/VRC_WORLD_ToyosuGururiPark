@@ -45,20 +45,64 @@ public static class ToyosuStageProof
             background = Capture(camera, "停止時");
             foreach (bool portrait in new[] { false, true }) CheckVideo(portrait, screen, surface, camera, background);
             var seats = Object.FindObjectsOfType<Transform>().Where(t => t.name.StartsWith("海を望む座席 ", StringComparison.Ordinal)).ToArray();
-            if (seats.Length != 64) throw new InvalidOperationException("確認できた座席数 " + seats.Length);
+            ToyosuTerrace.VerifySeatLayout(seats);
             Rect largest = ToyosuDroneStage.ContentRect(16f / 9);
-            float minimum = 90;
-            foreach (var seat in seats)
+            var deck=Object.FindObjectsOfType<ToyosuVideoController>().Single(d=>d.roomId==0);
+            Vector3 middle=seats.Aggregate(Vector3.zero,(sum,seat)=>sum+seat.position)/seats.Length;
+            var centerSeat=seats.OrderBy(seat=>Vector3.SqrMagnitude(seat.position-middle)).First();
+            Vector3 eye=centerSeat.position+Vector3.up*1.58f;
+            Vector3 focus=screen.transform.TransformPoint(largest.center.x,largest.center.y,0);
+            var horizontal=Vector3.ProjectOnPlane(focus-eye,Vector3.up).normalized;
+            var gaze=Quaternion.LookRotation(horizontal*Mathf.Cos(26*Mathf.Deg2Rad)+Vector3.up*Mathf.Sin(26*Mathf.Deg2Rad));
+            var chart=new Texture2D(2,2,TextureFormat.RGB24,false);
+            try
             {
-                foreach (float x in new[] { largest.xMin, largest.xMax })
+                if(!chart.LoadImage(File.ReadAllBytes(Path.Combine(DirectoryName,"横動画・前半の元フレーム.png"))))
+                    throw new IOException("復号した試験動画の画素を読み出せません。");
+                surface.SetTexture("_MainTex",chart);
+                foreach(bool large in new[]{false,true})
                 {
-                    Vector3 ray = screen.transform.TransformPoint(new Vector3(x, largest.yMin, 0)) - (seat.position + Vector3.up * 2);
-                    minimum = Mathf.Min(minimum, Mathf.Atan2(ray.y, new Vector2(ray.x, ray.z).magnitude) * Mathf.Rad2Deg);
+                    var stage=screen.transform;
+                    stage.localPosition=large ? deck.distantPosition : deck.standardPosition;
+                    stage.localRotation=large ? deck.distantRotation : deck.standardRotation;
+                    stage.localScale=Vector3.one*(large ? deck.distantScale : 1f);
+                    surface.SetFloat("_Mode",1);
+                    camera.clearFlags=CameraClearFlags.Skybox; camera.fieldOfView=60; camera.transform.SetPositionAndRotation(eye,gaze);
+                    string label=large ? "遠方大画面" : "標準上映";
+                    var image=Capture(camera,null);
+                    try
+                    {
+                        var corners=new Vector3[4];int at=0;
+                        foreach(float x in new[]{largest.xMin,largest.xMax})
+                            foreach(float y in new[]{largest.yMin,largest.yMax})
+                                corners[at++]=camera.WorldToViewportPoint(stage.TransformPoint(x,y,0));
+                        float width=corners.Max(c=>c.x)-corners.Min(c=>c.x), height=corners.Max(c=>c.y)-corners.Min(c=>c.y);
+                        if (large && (Mathf.Abs(width-.70f)>.055f || Mathf.Abs(height-.62f)>.055f))
+                            throw new InvalidOperationException("中央席からの遠方大画面の占有率が指定範囲を外れます。横 "+width+" 縦 "+height);
+                        foreach(var uv in new[]{new Vector2(.25f,.80f),new Vector2(.75f,.80f),new Vector2(.25f,.20f),new Vector2(.75f,.20f),new Vector2(.22f,.50f)})
+                            Compare(ScreenColor(image,camera,stage,largest.min+Vector2.Scale(uv,largest.size)),
+                                chart.GetPixelBilinear(uv.x,uv.y),label+" 元動画の色",.09f);
+                        File.WriteAllBytes("Build/同じ座席からの"+label+".png",image.EncodeToPNG());
+                        Debug.Log(label+" 中央席 "+centerSeat.name+" 16:9・垂直60度の占有率 横 "+width.ToString("P2")+" 縦 "+height.ToString("P2")+
+                            "、画面下端から映像まで "+corners.Min(c=>c.y).ToString("P2")+"。");
+                    }
+                    finally { Object.DestroyImmediate(image); }
+                    surface.SetFloat("_Mode",0);
+                    float minimum=90;
+                    foreach(var seat in seats) foreach(float x in new[]{largest.xMin,largest.xMax})
+                    {
+                        Vector3 ray=stage.TransformPoint(x,largest.yMin,0)-(seat.position+Vector3.up*2);
+                        minimum=Mathf.Min(minimum,Mathf.Atan2(ray.y,new Vector2(ray.x,ray.z).magnitude)*Mathf.Rad2Deg);
+                    }
+                    float margin=CheckSkyline(seats,stage,camera,largest);
+                    Debug.Log(label+" 全"+seats.Length+"席の最小下端仰角 "+minimum.ToString("F2")+" 度、橋・建物・実写の上端との最小間隔 "+margin.ToString("F2")+" 度。");
                 }
             }
-            float margin = CheckSkyline(seats, screen.transform, camera, largest);
-            Vector3 corner = screen.transform.TransformPoint(new Vector3(largest.xMin, largest.yMax, 0));
-            Debug.Log($"横・縦とも旧動画の左上を固定して縦横1.5倍に拡大。16:9の寸法は {largest.width:F1}m × {largest.height:F1}m、左上の世界座標 {corner:F3}。全64席の下端仰角は最小 {minimum:F2} 度、橋・建物・実写の上端との間隔は最小 {margin:F2} 度です。色・黒・上下・停止を照合しました。");
+            finally
+            {
+                screen.transform.localPosition=deck.standardPosition;screen.transform.localRotation=deck.standardRotation;
+                screen.transform.localScale=Vector3.one; Object.DestroyImmediate(chart);
+            }
         }
         finally
         {
@@ -94,7 +138,7 @@ public static class ToyosuStageProof
             camera.targetTexture = rt;
             camera.clearFlags = CameraClearFlags.SolidColor;
             camera.backgroundColor = Color.magenta;
-            camera.fieldOfView = 44;
+            camera.fieldOfView = 60;
             foreach (var seat in seats)
             {
                 camera.transform.position = seat.position + Vector3.up * 2;
@@ -131,8 +175,8 @@ public static class ToyosuStageProof
         Color32[] pixels = image.GetPixels32();
         int width = image.width, height = image.height;
         Vector3 eye = camera.transform.position;
-        Vector3 relative = eye - stage.position;
-        Vector3 facing = stage.forward, horizontal = stage.right;
+        Vector3 relative=eye-stage.TransformPoint(0,rectangle.yMin,0);
+        Vector3 facing=Vector3.ProjectOnPlane(stage.forward,Vector3.up).normalized, horizontal=stage.right;
         float planeDepth = -Vector3.Dot(relative, facing);
         float leftOffset = Vector3.Dot(relative, horizontal);
         float edgeHeight = stage.TransformPoint(0, rectangle.yMin, 0).y - eye.y;
@@ -150,7 +194,7 @@ public static class ToyosuStageProof
                 if (c.r >= 247 && c.g <= 8 && c.b >= 247) continue;
                 Vector3 ray = row + x * stepX;
                 float depth = planeDepth / Vector3.Dot(ray, facing);
-                float localX = leftOffset + depth * Vector3.Dot(ray, horizontal);
+                float localX = (leftOffset + depth * Vector3.Dot(ray, horizontal))/stage.lossyScale.x;
                 if (depth <= 0 || localX < rectangle.xMin || localX > rectangle.xMax) continue;
                 float range = Mathf.Sqrt(ray.x * ray.x + ray.z * ray.z);
                 float lower = Mathf.Atan2(edgeHeight, range * depth);

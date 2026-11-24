@@ -48,6 +48,7 @@ public static class ToyosuLocalBuild
             if (!UpdateLayers.IsCollisionLayerMatrixSetup()) UpdateLayers.SetupCollisionLayerMatrix();
             ValidateStations();
             ToyosuBoundaryTrial.Verify();
+            ToyosuShowPanel.VerifyWestAccess();
             AssetDatabase.SaveAssets();
 
             // ----------------------------------------
@@ -95,8 +96,9 @@ public static class ToyosuLocalBuild
         Physics.SyncTransforms();
         var stations = UnityEngine.Object.FindObjectsOfType<VRCStation>();
         var descriptors = UnityEngine.Object.FindObjectsOfType<VRCSceneDescriptor>();
-        if (stations.Length < 64 || descriptors.Length != 1)
-            throw new InvalidDataException("公開範囲に有効な64席以上のステーションと1つのシーン記述子が必要です。");
+        if (descriptors.Length != 1)
+            throw new InvalidDataException("公開範囲に１つのシーン記述子が必要です。");
+        ToyosuTerrace.VerifySeatLayout(stations.Select(s=>s.transform));
         var spawns = descriptors[0].spawns;
         if (spawns == null || spawns.Length == 0)
             throw new InvalidDataException("スポーン位置を確認できません。");
@@ -116,6 +118,9 @@ public static class ToyosuLocalBuild
                 interaction == null || !interaction.enabled || interaction.proximity <= 0 ||
                 AssetDatabase.AssetPathToGUID(AssetDatabase.GetAssetPath(interaction.programSource)) != StationProgramGuid)
                 throw new InvalidDataException(station.name + " の着席操作、トリガーまたは退出設定を確認してください。");
+            var fit=station.GetComponent<ToyosuSeatFit>();
+            if(!fit || fit.enter!=seat || Vector3.Distance(fit.restingPosition,seat.localPosition)>.001f)
+                throw new InvalidDataException(station.name+" の体格別座高・奥行き補正が未接続です。");
             CheckSeatSurface(seat.position, area, station.name);
             CheckFloor(exit.position, station.name + " の離席先", 1.1f);
         }
@@ -135,8 +140,11 @@ public static class ToyosuLocalBuild
         bool surface = Physics.Raycast(feet + Vector3.up * .8f, Vector3.down, out var hit, .8f,
             Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
         float seatHeight = surface ? hit.point.y - feet.y : 0;
-        if (!surface || hit.normal.y < .8f || Mathf.Abs(seatHeight - .6393f) > .10f)
+        if (!surface || hit.normal.y < .8f || Mathf.Abs(seatHeight - .405f) > .033f)
             throw new InvalidDataException(label + " の足元原点と物理座面の高さ差が合いません。" + seatHeight + "m");
+        if(!Physics.Raycast(hit.point+area.transform.forward*.30f+Vector3.up*.14f,Vector3.down,out var step,.9f,
+            Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore) || hit.point.y-step.point.y<.26f)
+            throw new InvalidDataException(label+" の膝下に蹴込みの落差が確保されていません。");
         Vector3 touch = hit.point + Vector3.up * .03f;
         if ((area.ClosestPoint(touch) - touch).sqrMagnitude > .001f)
             throw new InvalidDataException(label + " の物理座面に着席操作判定がありません。");
