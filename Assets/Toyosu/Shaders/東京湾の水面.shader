@@ -8,6 +8,10 @@ Shader "Toyosu/HarbourWater"
         _Ripple ("現地の細波",2D)="gray" {}
         _HarbourReflection ("反射する街並み",2D)="black" {}
         _ReflectionOrigin ("反射撮影位置",Vector)=(0,0,0,0)
+        [HideInInspector] _MiddleReflection ("市場前の反射と深度",2D)="black" {}
+        [HideInInspector] _NorthReflection ("豊洲公園の反射と深度",2D)="black" {}
+        [HideInInspector] _MiddleOrigin ("市場前の反射撮影位置",Vector)=(0,0,0,0)
+        [HideInInspector] _NorthOrigin ("豊洲公園の反射撮影位置",Vector)=(0,0,0,0)
         _ReflectionCoverage ("対岸写真の方位",2D)="black" {}
         _WaveStrength ("水面の傾き",Range(0,3))=2.0
         _FoamStrength ("時折砕ける波頭",Range(0,1))=1
@@ -26,6 +30,7 @@ Shader "Toyosu/HarbourWater"
             #pragma multi_compile_instancing
             #include "UnityCG.cginc"
             #include "反射の参照.cginc"
+            #include "園路から見る遠景.cginc"
             sampler2D _Shore,_Ripple;
             float _WaveStrength,_FoamStrength,_WaveTime;
             float4 _FireworkLight, _FireworkOrigin;
@@ -74,6 +79,7 @@ Shader "Toyosu/HarbourWater"
                 float az=atan2(v.x,v.z)*.15915494;
                 float u=frac(az+.010*ripple+.002*swell);
                 float4 photo=tex2D(_Shore,float2(u,.5));
+                photo.a*=ToyosuHorizonWeight(_WorldSpaceCameraPos.xz);
                 float3 base=float3(.004,.009,.015);
                 float spec=smoothstep(-.12,.31,ripple);
                 float grazing=1-abs(v.y);

@@ -20,6 +20,7 @@ Shader "Toyosu/ParkFinish"
             #pragma fragment frag
             #pragma multi_compile_instancing
             #include "UnityCG.cginc"
+            #include "富士見橋側の園灯.cginc"
             sampler2D _MainTex,_BumpMap,_Illumination;
             float4 _MainTex_ST,_Color;
             float _Emission,_Mode;
@@ -49,6 +50,11 @@ Shader "Toyosu/ParkFinish"
                 UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(i);
                 float3 n=normalize(i.normal);
                 float3 light=tex2D(_Illumination,(i.world.xz+float2(60,85))/160).rgb;
+                float2 south=i.world.xz-float2(-13.21,-28.49);
+                float along=dot(south,float2(.635,-.7725));
+                float inland=dot(south,float2(.7725,.635));
+                if (along>46 && along<389 && inland>=-1 && inland<64)
+                    light+=float3(.69,.64,.51)*ToyosuSouthLamp(along,inland)*smoothstep(46,58,along);
                 float3 diffuse=tex2D(_MainTex,i.uv).rgb*_Color.rgb;
                 if (_Mode>3.5)
                 {

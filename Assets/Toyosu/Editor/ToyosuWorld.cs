@@ -222,6 +222,8 @@ public static class ToyosuWorld
         new ToyosuTerrace(root).Build();
         ToyosuSkyline.Build(root);
         ToyosuGarden.Build(root);
+        ToyosuNorthShore.Build(root);
+        ToyosuPromenadeFixtures.Build(root);
         ToyosuPhotoHorizon.Build(root);
         Illuminate(root);
         ToyosuWaterReflection.Bake(root);
@@ -234,6 +236,60 @@ public static class ToyosuWorld
         EditorBuildSettings.scenes=new[]{new EditorBuildSettingsScene(ScenePath,true)};
         AssetDatabase.SaveAssets();
         Debug.Log("測量・着席・夜景シーンを保存しました。");
+    }
+
+    // ----------------------------------------
+
+    /// <summary>
+    /// 延長した遊歩道の三地点から、歩行者の目の高さで湾と橋を撮影します。
+    /// 引数はありません。返り値はありません（void）。画像はBuildフォルダーに保存します。
+    /// </summary>
+    [MenuItem("豊洲ぐるり公園/拡張した遊歩道を撮影")]
+    public static void PreviewWaterfront()
+    {
+        EditorSceneManager.OpenScene(ScenePath);
+        Physics.SyncTransforms();
+        Directory.CreateDirectory("Build");
+        var camera=new GameObject("延長園路の撮影カメラ").AddComponent<Camera>();
+        var target=new RenderTexture(1440,810,24,RenderTextureFormat.ARGB32,RenderTextureReadWrite.sRGB){antiAliasing=4};
+        try
+        {
+            target.Create();
+            camera.targetTexture=target;
+            camera.clearFlags=CameraClearFlags.Skybox;
+            camera.nearClipPlane=.04f;
+            camera.farClipPlane=14000f;
+            var north=ToyosuWalkArea.NorthQuay;
+            var along=(north[1]-north[0]).normalized;
+            var right=Vector3.Cross(Vector3.up,along);
+            var bridge=north[0]+along*691f+right*4f;
+            Photograph(bridge,along-right*.28f,"遊歩道から見た豊洲大橋");
+            var park=north[north.Length-1]-along*30f+right*2.7f;
+            Photograph(park,-along-right*.16f,"豊洲公園側から見た水辺");
+            Photograph(park,along+right*.14f,"豊洲公園へ向かう終端");
+            var south=ToyosuTentRoom.Origin+ToyosuTentRoom.Along*313f+ToyosuTentRoom.Inland*5.4f;
+            Photograph(south,-ToyosuTentRoom.Along-ToyosuTentRoom.Inland*.23f,"富士見橋側から見た遊歩道");
+        }
+        finally
+        {
+            camera.targetTexture=null;
+            RenderTexture.active=null;
+            Object.DestroyImmediate(camera.gameObject);
+            target.Release();
+            Object.DestroyImmediate(target);
+        }
+
+        /// <summary>
+        /// 描画された遊歩道の支持面から1.62mの目線で園路を撮ります。
+        /// 引数 point・direction（Vector3）は路上位置と視線、name（string）は画像名です。返り値はありません（void）。
+        /// </summary>
+        void Photograph(Vector3 point,Vector3 direction,string name)
+        {
+            if(!Physics.Raycast(point+Vector3.up*7f,Vector3.down,out var hit,8f,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore))
+                throw new InvalidDataException("園路の撮影位置に足場がありません。"+name);
+            var eye=hit.point+Vector3.up*1.62f;
+            Capture(camera,target,eye,eye+direction*80f-Vector3.up*2.4f,64f,name);
+        }
     }
 
     // ----------------------------------------
@@ -310,8 +366,8 @@ public static class ToyosuWorld
                 wingOrigin+wingAlong*16.3f+wingInland*5.4f+Vector3.up*4.60f,65,"坂道の上の開口と園路");
             var lowWalk=new Vector3(7.5f,0,-37.5f)+wingAlong*15f+wingInland*2.8f+Vector3.up*3.62f;
             Capture(cam,target,lowWalk,lowWalk+wingInland*5.8f-wingAlong*4.1f+Vector3.up*.42f,76,"テント南西の園路から見た階段と擁壁");
-            var guardEye=ToyosuTentRoom.Origin+ToyosuTentRoom.Along*(ToyosuTerrace.WalkingEnd-1.32f)+ToyosuTentRoom.Inland*5.7f+Vector3.up*3.58f;
-            Capture(cam,target,guardEye,guardEye+ToyosuTentRoom.Along*5f+ToyosuTentRoom.Inland*2.1f-Vector3.up*.36f,72,"テント２の端に近づくと現れる規制帯");
+            var guardEye=ToyosuTentRoom.Origin+ToyosuTentRoom.Along*(375.35f-1.32f)+ToyosuTentRoom.Inland*5.7f+Vector3.up*3.58f;
+            Capture(cam,target,guardEye,guardEye+ToyosuTentRoom.Along*5f+ToyosuTentRoom.Inland*2.1f-Vector3.up*.36f,72,"富士見橋手前の通行端");
             var upperWalk=new Vector3(9,6.94f,-6);
             Capture(cam,target,upperWalk,upperWalk+Quaternion.Euler(-2,78,0)*Vector3.forward*450,36,"公園から見た豊洲市場");
             Capture(cam,target,upperWalk,upperWalk+Quaternion.Euler(-2.8f,65,0)*Vector3.forward*450,19,"市場の銀色外装と窓");

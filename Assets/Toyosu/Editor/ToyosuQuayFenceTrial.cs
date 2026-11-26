@@ -61,7 +61,46 @@ internal static class ToyosuQuayFenceTrial
         var standing=(feet[1][mid]+feet[1][mid+1])*.5f;
         var inland=Vector3.Cross((feet[1][mid+1]-feet[1][mid]).normalized,Vector3.up);
         Move(standing,inland);
+        VerifyNorth();
         Debug.Log($"海側の実物柵は3面・{bays}区画。支柱と足台、格子と横桟の当たりとすき間、2か所の折れ点を検査しました。遊歩道から上端まで1.131m。");
+    }
+
+    /// <summary>
+    /// 北東の護岸に沿って、海際の柵で実際に身体が止まり、描画と同じ三角形に接触することを検査します。
+    /// 引数はありません。返り値はありません（void）。
+    /// </summary>
+    static void VerifyNorth()
+    {
+        var root = GameObject.Find("北東護岸の実物柵");
+        if (!root) throw new InvalidDataException("豊洲公園までの海際の柵が見つかりません。");
+        var fences = new HashSet<MeshCollider>(root.GetComponentsInChildren<MeshCollider>());
+        if (fences.Count == 0 || fences.Any(c => !c.enabled || c.isTrigger || c.convex
+            || !c.TryGetComponent<MeshFilter>(out var mesh) || !mesh.sharedMesh || mesh.sharedMesh != c.sharedMesh))
+            throw new InvalidDataException("北東護岸の柵の表示と当たりが一致しません。");
+
+        var quay = ToyosuWalkArea.NorthQuay;
+        int samples = 0;
+        for (int i = 2; i < quay.Length; i++)
+        {
+            var edge = quay[i] - quay[i - 1];
+            var land = Vector3.Cross(Vector3.up, edge.normalized);
+            int count = Mathf.CeilToInt(edge.magnitude / 4f);
+            for (int j = 0; j < count; j++)
+            {
+                var shore = Vector3.Lerp(quay[i - 1], quay[i], (j + .5f) / count);
+                var path = shore + land * 1.20f;
+                if (!Physics.Raycast(path + Vector3.up * 4.5f, Vector3.down, out var ground, 5f,
+                    Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
+                    throw new InvalidDataException($"北東護岸の柵の内側に路面がありません。東{path.x:F2}、北{path.z:F2}m。");
+                var low = ground.point + Vector3.up * .30f;
+                var hits = Physics.CapsuleCastAll(low, low + Vector3.up * .70f, .18f, -land, 1.75f,
+                    Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+                if (!hits.Any(hit => hit.collider is MeshCollider part && fences.Contains(part)))
+                    throw new InvalidDataException($"北東護岸の柵に身体が当たりません。東{shore.x:F2}、北{shore.z:F2}m。");
+                samples++;
+            }
+        }
+        Debug.Log($"北東護岸の柵の物理形状を{samples}地点で検査しました。");
     }
 
     /// <summary>

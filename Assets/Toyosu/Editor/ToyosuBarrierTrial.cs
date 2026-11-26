@@ -26,31 +26,34 @@ internal static class ToyosuBarrierTrial
             throw new InvalidDataException("階段下の地山の描画と衝突形状が一致していません。");
         var wall=retaining.GetComponent<MeshCollider>();
         var physical=borders.GetComponentsInChildren<BoxCollider>();
-        var points=ToyosuTerrace.Boundary;
+        var points=ToyosuWalkArea.Boundary;
         var band=borders.GetComponentInChildren<MeshRenderer>();
         var mesh=band.GetComponent<MeshFilter>().sharedMesh;
-        if(physical.Length!=4 || mesh.vertexCount!=16) throw new InvalidDataException("陸側の4辺の描画または壁に過不足があります。");
+        int landEdges=Enumerable.Range(0,points.Length).Count(i=>
+            ToyosuWalkArea.QuayDistance(points[i])>=.5f || ToyosuWalkArea.QuayDistance(points[(i+1)%points.Length])>=.5f);
+        if(physical.Length!=landEdges || mesh.vertexCount!=4*landEdges)
+            throw new InvalidDataException($"拡張外周の陸側と終端{landEdges}辺の描画または壁に過不足があります。");
         foreach(var vertex in mesh.vertices)
-            if(ToyosuTerrace.QuayDistance(band.transform.TransformPoint(vertex))<.499f)
+            if(ToyosuWalkArea.QuayDistance(band.transform.TransformPoint(vertex))<.499f)
                 throw new InvalidDataException("園路端の規制帯が笠石の陸側を越えて海へ張り出しています。");
         foreach(var collider in physical)
             foreach(float x in new[]{-.5f,.5f})
                 foreach(float z in new[]{-.5f,.5f})
                 {
                     var corner=collider.transform.TransformPoint(collider.center+new Vector3(x*collider.size.x,0,z*collider.size.z));
-                    if(ToyosuTerrace.QuayDistance(corner)<.43f) throw new InvalidDataException("規制帯の衝突判定が海側に張り出しています。");
+                    if(ToyosuWalkArea.QuayDistance(corner)<.43f) throw new InvalidDataException("規制帯の衝突判定が海側に張り出しています。");
                 }
         int probes=0,seaProbes=0;
         for(int i=0;i<points.Length;i++)
         {
             var edge=points[(i+1)%points.Length]-points[i];
             var inward=Vector3.Cross(Up,edge.normalized);
-            bool shore=ToyosuTerrace.QuayDistance(points[i])<.5f && ToyosuTerrace.QuayDistance(points[(i+1)%points.Length])<.5f;
+            bool shore=ToyosuWalkArea.QuayDistance(points[i])<.5f && ToyosuWalkArea.QuayDistance(points[(i+1)%points.Length])<.5f;
             int n=Mathf.Max(1,Mathf.CeilToInt(edge.magnitude/.8f));
             for(int j=0;j<n;j++)
             {
                 var p=points[i]+edge*(j+.5f)/n;
-                if(!shore && ToyosuTerrace.QuayDistance(p)<.85f) continue;
+                if(!shore && ToyosuWalkArea.QuayDistance(p)<.85f) continue;
                 var lo=p+inward*.65f+Up*3.15f;var hi=lo+Up*1.1f;
                 var hits=Physics.CapsuleCastAll(lo,hi,.16f,-inward,1.1f,~0,QueryTriggerInteraction.Ignore);
                 bool blocked=hits.Any(h=>Array.IndexOf(physical,h.collider)>=0);
@@ -88,7 +91,7 @@ internal static class ToyosuBarrierTrial
         VerifyGarden();
         VerifyLight(band);
         ToyosuQuayFenceTrial.Verify();
-        Debug.Log($"陸側4辺を身体の幅で{probes}地点、海沿い9辺の無衝突を{seaProbes}地点で検査。南翼の擁壁、一般階段の往復、法面からの侵入も確認しました。");
+        Debug.Log($"陸側・終端{landEdges}辺の壁を身体の幅で{probes}地点、海沿いの規制帯がないことを{seaProbes}地点で検査しました。");
     }
 
     /// <summary>
@@ -203,11 +206,20 @@ internal static class ToyosuBarrierTrial
             camera.fieldOfView=68f;camera.aspect=1;camera.nearClipPlane=.04f;camera.farClipPlane=18f;
             camera.allowHDR=false;camera.allowMSAA=false;camera.useOcclusionCulling=false;
             band.gameObject.layer=31;
-            var edge=ToyosuTentRoom.Origin+ToyosuTentRoom.Along*ToyosuTerrace.WalkingEnd+ToyosuTentRoom.Inland*6f+Up*3.56f;
+            var outline=ToyosuWalkArea.Boundary;
+            var endIndex=Enumerable.Range(0,outline.Length)
+                .Where(i=>(ToyosuWalkArea.QuayDistance(outline[i])<.5f)!=(ToyosuWalkArea.QuayDistance(outline[(i+1)%outline.Length])<.5f))
+                .OrderBy(i=>outline[i].z+outline[(i+1)%outline.Length].z).First();
+            var aEnd=outline[endIndex];
+            var bEnd=outline[(endIndex+1)%outline.Length];
+            var seaEnd=ToyosuWalkArea.QuayDistance(aEnd)<.5f ? aEnd : bEnd;
+            var landEnd=seaEnd==aEnd ? bEnd : aEnd;
+            var edge=Vector3.MoveTowards(seaEnd,landEnd,6f)+Up*3.56f;
+            var facing=Vector3.Cross((bEnd-aEnd).normalized,Up);
             foreach(float eye in new[]{-.032f,.032f})
                 foreach(float distance in new[]{.84f,4.5f})
                 {
-                    go.transform.SetPositionAndRotation(edge-ToyosuTentRoom.Along*distance+ToyosuTentRoom.Inland*eye,Quaternion.LookRotation(ToyosuTentRoom.Along));
+                    go.transform.SetPositionAndRotation(edge-facing*distance+Vector3.Cross(Up,facing)*eye,Quaternion.LookRotation(facing));
                     camera.Render();RenderTexture.active=rt;texture.ReadPixels(new Rect(0,0,size,size),0,0);texture.Apply();
                     var colors=texture.GetPixels32();
                     int red=colors.Count(c=>c.r>40 && c.r>c.g+20 && c.r>c.b+20);

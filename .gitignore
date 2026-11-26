@@ -11,6 +11,9 @@
 /[Oo]bj/
 /[Bb]uild/*
 # READMEから参照するワールドの画像
+!/Build/遊歩道から見た豊洲大橋.png
+!/Build/豊洲公園側から見た水辺.png
+!/Build/富士見橋側から見た遊歩道.png
 !/Build/公園から見た豊洲市場.png
 !/Build/資料照合用・豊洲大橋から見た市場.png
 !/Build/上段広場の二枚の操作盤.png

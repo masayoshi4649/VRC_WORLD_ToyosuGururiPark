@@ -6,6 +6,7 @@ Shader "Hidden/Toyosu/ReflectionDistance"
         _Cutoff ("切り抜きのしきい値", Float) = -1
         _City ("都市模型の識別", Float) = 0
         _PhotoCoverage ("写真の有効範囲", 2D) = "black" {}
+        _ParkGround ("北東護岸の実測範囲", 2D) = "black" {}
     }
     SubShader
     {
@@ -17,7 +18,8 @@ Shader "Hidden/Toyosu/ReflectionDistance"
             #pragma vertex vert
             #pragma fragment frag
             #include "UnityCG.cginc"
-            sampler2D _MainTex, _PhotoCoverage;
+            #include "園路から見る遠景.cginc"
+            sampler2D _MainTex, _PhotoCoverage, _ParkGround;
             float _Cutoff, _City;
             struct Source { float4 vertex : POSITION; float2 texcoord : TEXCOORD0; float4 color : COLOR; };
             struct Data { float4 pos : SV_POSITION; float4 worldKind : TEXCOORD0; float2 uv : TEXCOORD1; };
@@ -44,6 +46,7 @@ Shader "Hidden/Toyosu/ReflectionDistance"
                 float3 p = i.worldKind.xyz;
                 if (_City>.5 && abs(i.worldKind.w-16.)<.5)
                 {
+                    ToyosuClipNorthGround(p.xz,_ParkGround);
                     float2 shore=p.xz-float2(-13.21,-28.49);
                     float2 park=float2(dot(shore,float2(.635,-.7725)),dot(shore,float2(.7725,.635)));
                     if (all(park>=0.) && all(park<=float2(375.5,60.))) discard;
@@ -56,7 +59,7 @@ Shader "Hidden/Toyosu/ReflectionDistance"
                     float t = -along + sqrt(max(0, along*along + 600.0*600.0 - dot(eye,eye)));
                     float2 hit = eye + t * ray;
                     float bearing = frac(atan2(hit.x, hit.y) * .1591549431 + 1);
-                    clip(.98 - tex2D(_PhotoCoverage, float2(bearing,.5)).r);
+                    clip(.98 - tex2D(_PhotoCoverage, float2(bearing,.5)).r * ToyosuHorizonWeight(eye));
                 }
                 return saturate(log2(1.0 + distance(p, _WorldSpaceCameraPos)) / 14.0);
             }

@@ -27,7 +27,7 @@ internal static class ToyosuLandBoundary
             var a=polygon[i];var b=polygon[(i+1)%polygon.Length];
             // 笠石は実測護岸から陸側へ50cm。短い折れ点を含め、笠石に沿う全区間は空けます。
             const float coping=.50f;
-            bool seaA=ToyosuTerrace.QuayDistance(a)<coping, seaB=ToyosuTerrace.QuayDistance(b)<coping;
+            bool seaA=ToyosuWalkArea.QuayDistance(a)<coping, seaB=ToyosuWalkArea.QuayDistance(b)<coping;
             if(seaA && seaB) continue;
             if(seaA) a=LandEnd(a,b,coping);
             if(seaB) b=LandEnd(b,a,coping);
@@ -58,7 +58,7 @@ internal static class ToyosuLandBoundary
         for(int i=0;i<18;i++)
         {
             var mid=(sea+land)*.5f;
-            if(ToyosuTerrace.QuayDistance(mid)<distance) sea=mid; else land=mid;
+            if(ToyosuWalkArea.QuayDistance(mid)<distance) sea=mid; else land=mid;
         }
         return land;
     }

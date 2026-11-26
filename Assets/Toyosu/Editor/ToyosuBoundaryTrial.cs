@@ -62,6 +62,7 @@ public static class ToyosuBoundaryTrial
             }
         }
         VerifyExtension(floor);
+        ToyosuWaterfrontTrial.Verify();
         ToyosuBarrierTrial.Verify(floor);
         int visibleCount = VerifyHeights(floor);
         Debug.Log($"歩行範囲の物理検査を完了しました。陸側 {landCount} 点、海面を含む範囲外 {outsideCount} 点、描画面と床高の照合 {visibleCount} 点。");
@@ -178,8 +179,8 @@ public static class ToyosuBoundaryTrial
     }
 
     /// <summary>
-    /// 北西端から談話室２の終端まで歩けること、海側と遠景域に出られないこと、二室の入口と全面のシートを確認します。
-    /// 引数は陸地に共通の歩行床（MeshCollider）です。返り値はありません。
+    /// 元の測量区画にある南東護岸、二室の入口と全面のシートを検査し、新しい床との重複を調べます。
+    /// 引数は既存の精密測量区画の歩行床（MeshCollider）です。返り値はありません（void）。
     /// </summary>
     static void VerifyExtension(MeshCollider floor)
     {
@@ -201,7 +202,7 @@ public static class ToyosuBoundaryTrial
             {
                 var p=ToyosuTentRoom.Origin+ToyosuTentRoom.Along*s+ToyosuTentRoom.Inland*n;
                 if(floor.Raycast(new Ray(p+Vector3.up*20f,Vector3.down),out var outside,24f))
-                    throw new InvalidDataException($"談話室２の先、沿岸 {s:F2} m、奥行 {n:F2} m に床が残っています。");
+                    throw new InvalidDataException($"既存の精密床が延伸区間に重複しています。沿岸 {s:F2} m、奥行 {n:F2} m。");
             }
 
         // ----------------------------------------

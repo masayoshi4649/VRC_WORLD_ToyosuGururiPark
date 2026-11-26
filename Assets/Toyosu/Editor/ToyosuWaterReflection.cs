@@ -11,8 +11,9 @@ using Object = UnityEngine.Object;
 public static class ToyosuWaterReflection
 {
     private const string Destination = "Assets/Toyosu/生成物/水面に映る湾岸.png";
+    private const string MiddleDestination = "Assets/Toyosu/生成物/市場前の水面に映る湾岸.png";
+    private const string NorthDestination = "Assets/Toyosu/生成物/豊洲公園の水面に映る湾岸.png";
     private const int Width = 8192;
-    private const int Height = 2048;
 
     /// <summary>
     /// 海に設けた撮影点から対岸・園内・空を全方位で記録し、海の材質に割り当てる。
@@ -29,7 +30,6 @@ public static class ToyosuWaterReflection
         var obj = new GameObject("反射の一時撮影カメラ") { hideFlags = HideFlags.HideAndDontSave };
         var cam = obj.AddComponent<Camera>();
         cam.enabled = false;
-        cam.transform.position = origin;
         cam.stereoTargetEye = StereoTargetEyeMask.None;
         cam.nearClipPlane = .04f;
         cam.farClipPlane = 14000f;
@@ -39,33 +39,81 @@ public static class ToyosuWaterReflection
         cam.clearFlags = CameraClearFlags.Skybox;
         cam.renderingPath = RenderingPath.Forward;
 
-        RenderTexture colors = null;
-        RenderTexture ranges = null;
+        var photos = renderers.Where(r => r.sharedMaterial && r.sharedMaterial.shader.name == "Toyosu/PhotographicHorizon").ToArray();
+        var middle = root.TransformPoint(NorthCapturePoint(675f));
+        var north = root.TransformPoint(NorthCapturePoint(1660f));
         sea.enabled = false;
         try
         {
-            colors = Cube(2048, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
-            ranges = Cube(1024, RenderTextureFormat.RHalf, RenderTextureReadWrite.Linear);
-            if (!cam.RenderToCubemap(colors))
-                throw new InvalidOperationException("湾岸の全方位撮影に失敗しました。");
-            CaptureRanges(cam, renderers, ranges);
-            WritePanorama(colors, ranges);
+            CaptureFile(cam, renderers, origin, Destination, Width);
+            // 先端用の実写円筒は北東二地点の色と深度のどちらにも写しません。
+            foreach (var photo in photos) photo.enabled = false;
+            CaptureFile(cam, renderers, middle, MiddleDestination, 4096);
+            CaptureFile(cam, renderers, north, NorthDestination, 4096);
         }
         finally
         {
+            foreach (var photo in photos) photo.enabled = true;
             sea.enabled = true;
-            if (colors) Object.DestroyImmediate(colors);
-            if (ranges) Object.DestroyImmediate(ranges);
             Object.DestroyImmediate(obj);
         }
         var material = sea.sharedMaterial;
-        material.SetTexture("_HarbourReflection", ImportPanorama());
+        material.SetTexture("_HarbourReflection", ImportPanorama(Destination, Width));
+        material.SetTexture("_MiddleReflection", ImportPanorama(MiddleDestination, 4096));
+        material.SetTexture("_NorthReflection", ImportPanorama(NorthDestination, 4096));
         var city = renderers.SelectMany(renderer => renderer.sharedMaterials)
             .First(source => source && source.shader.name == "豊洲/湾岸の夜景");
         material.SetTexture("_ReflectionCoverage", city.GetTexture("_PhotoCoverage"));
         material.SetVector("_ReflectionOrigin", new Vector4(origin.x, origin.y, origin.z, 1));
+        material.SetVector("_MiddleOrigin", new Vector4(middle.x, middle.y, middle.z, 1));
+        material.SetVector("_NorthOrigin", new Vector4(north.x, north.y, north.z, 1));
         EditorUtility.SetDirty(material);
-        Debug.Log("湾岸の全方位反射を保存しました。撮影位置 " + origin.ToString("F2") + "、画像 " + Width + "×" + Height);
+        Debug.Log($"先端・市場前・豊洲公園の全方位反射を保存しました。撮影位置 {origin:F2}、{middle:F2}、{north:F2}。");
+    }
+
+    // ----------------------------------------
+    /// <summary>
+    /// 護岸の折れ線をたどり、桁や柵の外の水面から撮影する位置を求めます。
+    /// 引数 distance（float）は先端から護岸に沿う距離です。返り値（Vector3）は地理原点からの撮影位置です。
+    /// </summary>
+    private static Vector3 NorthCapturePoint(float distance)
+    {
+        var coast = ToyosuWalkArea.NorthQuay;
+        for (int i = 1; i < coast.Length; i++)
+        {
+            var edge = coast[i] - coast[i - 1];
+            float length = edge.magnitude;
+            if (distance <= length)
+                return coast[i - 1] + edge.normalized * distance
+                    - Vector3.Cross(Vector3.up, edge.normalized) * 45f + Vector3.up * .27f;
+            distance -= length;
+        }
+        throw new InvalidDataException("北東の反射撮影位置が護岸を越えています。");
+    }
+
+    /// <summary>
+    /// 一つの水面位置から同じ向きで色と深度の六面を撮り、色と距離を一つの全方位画像に書き出します。
+    /// 引数 camera（Camera）は撮影機、renderers（Renderer[]）は描画物、origin（Vector3）は海上の位置、
+    /// path（string）は画像の保存先、width（int）は画像の幅です。返り値はありません。
+    /// </summary>
+    private static void CaptureFile(Camera camera, Renderer[] renderers, Vector3 origin, string path, int width)
+    {
+        RenderTexture colors = null, ranges = null;
+        try
+        {
+            colors = Cube(width / 4, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
+            ranges = Cube(width / 8, RenderTextureFormat.RHalf, RenderTextureReadWrite.Linear);
+            camera.transform.SetPositionAndRotation(origin, Quaternion.identity);
+            camera.clearFlags = CameraClearFlags.Skybox;
+            if (!camera.RenderToCubemap(colors)) throw new IOException("湾岸の全方位撮影に失敗しました。" + path);
+            CaptureRanges(camera, renderers, ranges);
+            WritePanorama(colors, ranges, path, width);
+        }
+        finally
+        {
+            if (colors) Object.DestroyImmediate(colors);
+            if (ranges) Object.DestroyImmediate(ranges);
+        }
     }
 
     // ----------------------------------------
@@ -114,6 +162,7 @@ public static class ToyosuWaterReflection
             water.SetTexture("_ReflectionCoverage", Texture2D.blackTexture);
             water.SetTexture("_Shore", Texture2D.blackTexture);
             water.SetVector("_ReflectionOrigin", new Vector4(origin.x, origin.y, origin.z, 1));
+            water.SetVector("_MiddleOrigin", Vector4.zero);
             sea.sharedMaterial = water;
             sea.enabled = true;
             camera.clearFlags = clear;
@@ -210,6 +259,7 @@ public static class ToyosuWaterReflection
                         else
                         {
                             cutout.SetFloat("_City", 1);
+                            cutout.SetTexture("_ParkGround", source.GetTexture("_ParkGround"));
                             cutout.SetTexture("_PhotoCoverage", source.GetTexture("_PhotoCoverage"));
                         }
                         cutouts.Add(source, cutout);
@@ -236,16 +286,17 @@ public static class ToyosuWaterReflection
     // ----------------------------------------
     /// <summary>
     /// 見たままの色をＲＧＢ、球面までの対数距離をＡに組み合わせたＰＮＧを作る。
-    /// 引数は街並みと距離を同じ位置から撮った６面画像（RenderTexture）。
+    /// 引数は街並みと距離を同じ位置から撮った６面画像（RenderTexture）、保存先（string）、画像幅（int）。
     /// 返り値はない（void）。水平線と空のデータが欠けた場合は例外を送出する。
     /// </summary>
-    private static void WritePanorama(RenderTexture colors, RenderTexture ranges)
+    private static void WritePanorama(RenderTexture colors, RenderTexture ranges, string path, int width)
     {
         var shader = Shader.Find("Hidden/Toyosu/ReflectionPanorama");
         if (!shader) throw new InvalidOperationException("反射の展開シェーダーが見つかりません。");
         var merge = new Material(shader) { hideFlags = HideFlags.HideAndDontSave };
-        var stage = RenderTexture.GetTemporary(Width, Height, 0, RenderTextureFormat.ARGB32, RenderTextureReadWrite.Linear);
-        var pixels = new Texture2D(Width, Height, TextureFormat.RGBA32, false, true);
+        int height = width / 4;
+        var stage = RenderTexture.GetTemporary(width, height, 0, RenderTextureFormat.ARGB32, RenderTextureReadWrite.Linear);
+        var pixels = new Texture2D(width, height, TextureFormat.RGBA32, false, true);
         var previous = RenderTexture.active;
         bool previousWrite = GL.sRGBWrite;
         try
@@ -255,21 +306,22 @@ public static class ToyosuWaterReflection
             GL.sRGBWrite = false;
             Graphics.Blit(null, stage, merge);
             RenderTexture.active = stage;
-            pixels.ReadPixels(new Rect(0, 0, Width, Height), 0, 0, false);
+            pixels.ReadPixels(new Rect(0, 0, width, height), 0, 0, false);
             pixels.Apply(false, false);
 
             // 真上の空と高さ約１度の西側の市街を調べ、距離の消失や上下反転を検知する。
             int citySamples = 0;
             int skySamples = 0;
-            for (int x = Width / 2; x < Width; x += 41)
+            for (int sample = 0; sample < 100; sample++)
             {
-                Color shore = pixels.GetPixel(x, Height / 2 + 43);
+                int x = width / 2 + sample * width / 200;
+                Color shore = pixels.GetPixel(x, height / 2 + height * 43 / 2048);
                 if (shore.a > .42f && shore.a < .96f && shore.maxColorComponent > .05f) citySamples++;
-                if (pixels.GetPixel(x, Height - 30).a > .985f) skySamples++;
+                if (pixels.GetPixel(x, height - height * 30 / 2048).a > .985f) skySamples++;
             }
             if (citySamples < 12 || skySamples < 85)
-                throw new InvalidOperationException("湾岸の色・距離の検査に失敗しました。対岸 " + citySamples + "、空 " + skySamples);
-            File.WriteAllBytes(Destination, ImageConversion.EncodeToPNG(pixels));
+                throw new InvalidOperationException($"湾岸の色・距離の検査に失敗しました。{path} 対岸 {citySamples}、空 {skySamples}");
+            File.WriteAllBytes(path, ImageConversion.EncodeToPNG(pixels));
         }
         finally
         {
@@ -284,18 +336,18 @@ public static class ToyosuWaterReflection
     // ----------------------------------------
     /// <summary>
     /// 周方向で繰り返せる高精細な色・距離画像を読み込み、ミップマップを付ける。
-    /// 引数はない。返り値（Texture2D）は水面シェーダーから参照する保存済み画像。
+    /// 引数 path（string）は保存先、width（int）は画像幅。返り値（Texture2D）は水面シェーダーから参照する保存済み画像。
     /// </summary>
-    private static Texture2D ImportPanorama()
+    private static Texture2D ImportPanorama(string path, int width)
     {
-        AssetDatabase.ImportAsset(Destination, ImportAssetOptions.ForceSynchronousImport);
-        var importer = (TextureImporter)AssetImporter.GetAtPath(Destination);
-        bool update = importer.maxTextureSize != Width || importer.wrapModeV != TextureWrapMode.Clamp ||
+        AssetDatabase.ImportAsset(path, ImportAssetOptions.ForceSynchronousImport);
+        var importer = (TextureImporter)AssetImporter.GetAtPath(path);
+        bool update = importer.maxTextureSize != width || importer.wrapModeV != TextureWrapMode.Clamp ||
                       importer.wrapModeU != TextureWrapMode.Repeat || importer.filterMode != FilterMode.Trilinear ||
                       importer.alphaIsTransparency || !importer.mipmapEnabled;
         if (update)
         {
-            importer.maxTextureSize = Width;
+            importer.maxTextureSize = width;
             importer.wrapModeU = TextureWrapMode.Repeat;
             importer.wrapModeV = TextureWrapMode.Clamp;
             importer.filterMode = FilterMode.Trilinear;
@@ -306,12 +358,12 @@ public static class ToyosuWaterReflection
             var platform = importer.GetPlatformTextureSettings("Standalone");
             platform.overridden = true;
             platform.format = TextureImporterFormat.BC7;
-            platform.maxTextureSize = Width;
+            platform.maxTextureSize = width;
             platform.compressionQuality = 80;
             importer.SetPlatformTextureSettings(platform);
             importer.SaveAndReimport();
         }
-        return AssetDatabase.LoadAssetAtPath<Texture2D>(Destination);
+        return AssetDatabase.LoadAssetAtPath<Texture2D>(path);
     }
 }
 

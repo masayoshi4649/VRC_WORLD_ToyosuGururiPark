@@ -17,6 +17,7 @@ Shader "Toyosu/PhotographicHorizon"
             #pragma fragment frag
             #pragma multi_compile_instancing
             #include "UnityCG.cginc"
+            #include "../Shaders/園路から見る遠景.cginc"
             sampler2D _MainTex;
             struct Varying
             {
@@ -47,6 +48,8 @@ Shader "Toyosu/PhotographicHorizon"
             fixed4 frag(Varying input) : SV_Target
             {
                 fixed4 color = tex2D(_MainTex, input.uv);
+                UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(input);
+                color.a *= ToyosuHorizonWeight(_WorldSpaceCameraPos.xz);
                 clip(color.a - 0.004);
                 return color;
             }

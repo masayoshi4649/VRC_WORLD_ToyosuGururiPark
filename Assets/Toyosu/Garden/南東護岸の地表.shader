@@ -18,6 +18,7 @@ Shader "豊洲/南東の実測護岸"
             #pragma fragment frag
             #pragma multi_compile_instancing
             #include "UnityCG.cginc"
+            #include "../Shaders/富士見橋側の園灯.cginc"
             sampler2D _MainTex,_Grass,_Paving; float _Ground;
             struct I {float4 pos:SV_POSITION;float2 uv:TEXCOORD0;float3 world:TEXCOORD1;float4 tint:COLOR;float3 n:TEXCOORD2;UNITY_VERTEX_OUTPUT_STEREO};
             /*
@@ -58,6 +59,7 @@ Shader "豊洲/南東の実測護岸"
                 float dn=n-14.1;float lamp=1/(1+(ds*ds+dn*dn)*.043);
                 float other=(frac((s+3)/24.+.5)-.5)*24.;
                 lamp+=.56/(1+(other*other+(n-40.)*(n-40.))*.041);
+                lamp=lerp(lamp,ToyosuSouthLamp(s,n),smoothstep(46,58,s));
                 float3 light=float3(.17,.20,.25)+float3(.54,.44,.33)*lamp;
                 return half4(color*light*(.79+.21*abs(normalize(i.n).y)),1);
             }
