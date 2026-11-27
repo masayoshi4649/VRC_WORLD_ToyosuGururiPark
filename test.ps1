@@ -37,13 +37,14 @@ function Find-ProjectEditor {
 }
 
 <#
-指定の Unity エディターメソッドを実行し、完了と終了コードを確認します。
-引数 Method（string 型）は実行名、LogPath（string 型）はログファイル、Quit（switch 型）は同期処理終了指定です。
+Unity を起動し、指定されたエディターメソッドまたは初回インポートの完了と終了コードを確認します。
+引数 Method（string 型）は省略可能な実行名、LogPath（string 型）はログファイル、Quit（switch 型）は同期処理終了指定です。
 返り値はありません。失敗した場合は例外を送出します。
 #>
 function Invoke-ProjectEditor {
     param([string]$Method, [string]$LogPath, [switch]$Quit)
-    $arguments = "-batchmode -buildTarget Win64 -projectPath `"$project`" -executeMethod $Method -job-worker-count 2 -logFile `"$LogPath`""
+    $arguments = "-batchmode -buildTarget Win64 -projectPath `"$project`" -job-worker-count 2 -logFile `"$LogPath`""
+    if ($Method) { $arguments += " -executeMethod $Method" }
     if ($Quit) { $arguments += ' -quit' }
     Write-Host "Unity を実行します。ログ $LogPath"
     $process = Start-Process -FilePath $UnityPath -ArgumentList $arguments -WorkingDirectory $project -WindowStyle Hidden -PassThru -Wait
@@ -58,6 +59,11 @@ try {
     if (-not $UnityPath) { $UnityPath = Find-ProjectEditor }
     if (-not (Test-Path -LiteralPath $UnityPath -PathType Leaf)) { throw "Unity が見つかりません。$UnityPath" }
     [IO.Directory]::CreateDirectory($logs) | Out-Null
+    # 初回インポート中に公式 SDK が C# スクリプトを配置します。次の起動でその型を読み込んでからビルドします。
+    $udonLocator = Join-Path $project 'Assets/UdonSharp/UdonSharpDataLocator.asset'
+    if (-not (Test-Path -LiteralPath $udonLocator -PathType Leaf)) {
+        Invoke-ProjectEditor -LogPath (Join-Path $logs "公式SDKの初回インポート-$stamp.log") -Quit
+    }
     if ($Regenerate -or -not (Test-Path -LiteralPath $scenePath -PathType Leaf)) {
         Invoke-ProjectEditor -Method 'ToyosuWorld.Generate' -LogPath (Join-Path $logs "公園の生成-$stamp.log") -Quit
     }
