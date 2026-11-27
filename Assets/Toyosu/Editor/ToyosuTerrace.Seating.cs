@@ -161,7 +161,21 @@ internal sealed partial class ToyosuTerrace
     /// </summary>
     internal static void VerifySeatLayout(IEnumerable<Transform> stations)
     {
-        var seats=stations.ToArray();var plan=SeatLayout;
+        var all=stations.ToArray();
+        var bridgeSeats=all.Where(s=>s.name.StartsWith(ToyosuShoreStructures.SeatPrefix,StringComparison.Ordinal)).ToArray();
+        ToyosuShoreStructures.VerifySeats(bridgeSeats);
+        var benchSeats=all.Where(s=>s.name.StartsWith(ToyosuPromenadeFixtures.BenchSeatPrefix,StringComparison.Ordinal)).ToArray();
+        ToyosuPromenadeFixtures.VerifyBenches(benchSeats);
+        VerifyTerraceLayout(all.Except(bridgeSeats).Except(benchSeats).ToArray());
+    }
+
+    /// <summary>
+    /// 先端の観覧席の位置・向きと小階段間の定員を、上映確認からも個別に検査します。
+    /// 引数は先端段床の着席位置（Transform[]）。返り値はありません（void）。
+    /// </summary>
+    internal static void VerifyTerraceLayout(Transform[] seats)
+    {
+        var plan=SeatLayout;
         if(seats.Length!=plan.Count)throw new InvalidDataException($"実際の席数{seats.Length}、段・区画に割り付けた席数{plan.Count}。");
         foreach(var p in plan)
         {

@@ -50,13 +50,19 @@ public static class ToyosuClientVideoTrial
     /// </summary>
     public static void RunPens() { RunTrial(true,false,false,true); }
 
+    /// <summary>
+    /// 二台の公式Windows端末で水辺案内の転移・人数表示を検査する試験室を開きます。
+    /// 引数はありません。返り値はありません（void）。
+    /// </summary>
+    public static void RunParkGuide() { RunTrial(true, guide: true); }
+
     // ----------------------------------------
 
     /// <summary>
     /// 本番シーンの複製に必要な観測器を配置し、SDKへクライアント起動を依頼します。
-    /// 引数 pair・rooms・seats・pens・titles（bool）は二人、テント、実着席、筆跡、曲名の検査指定です。返り値はvoidです。
+    /// 引数 pair・rooms・seats・pens・titles・guide（bool）は二人、テント、実着席、筆跡、曲名、水辺案内の検査指定です。返り値はvoidです。
     /// </summary>
-    private static async void RunTrial(bool pair,bool rooms=false,bool seats=false,bool pens=false,bool titles=false)
+    private static async void RunTrial(bool pair,bool rooms=false,bool seats=false,bool pens=false,bool titles=false,bool guide=false)
     {
         if (!Application.isBatchMode && !EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;
         int clients=VRCSettings.NumClients;
@@ -86,7 +92,15 @@ public static class ToyosuClientVideoTrial
             var scene=EditorSceneManager.OpenScene(temporary,OpenSceneMode.Single);
             var control=System.Array.Find(Object.FindObjectsOfType<ToyosuVideoController>(),deck=>deck.roomId==0);
             if (!control) throw new InvalidOperationException("空の上映装置が見つかりません。");
-            if(pens)
+            if(guide)
+            {
+                var service=Object.FindObjectOfType<ToyosuParkGuide>();
+                if (!service || service.landings.Length != 6) throw new InvalidOperationException("六地点の案内所が試験室にありません。");
+                var witness=new GameObject("二人の水辺案内実機測定").AddUdonSharpComponent<ToyosuGuidePairWitness>();
+                witness.guide=service;
+                UdonSharpEditorUtility.CopyProxyToUdon(witness);
+            }
+            else if(pens)
             {
                 var host=new GameObject("筆跡の二人実機測定");
                 var witness=host.AddUdonSharpComponent<ToyosuPairPenWitness>();
@@ -139,11 +153,12 @@ public static class ToyosuClientVideoTrial
             if (!previous) panel=ScriptableObject.CreateInstance<VRCSdkControlPanel>();
             if (!VRCSdkControlPanel.TryGetBuilder<IVRCSdkWorldBuilderApi>(out var builder) || !builder.IsValidBuilder(out _))
                 throw new InvalidOperationException("VRChatのローカルビルダーを使用できません。");
-            VRCSettings.NumClients=pair && !pens?2:1; VRCSettings.ForceNoVR=true; VRCSettings.WatchWorlds=false;
+            bool delayedJoin=pens || guide;
+            VRCSettings.NumClients=pair && !delayedJoin?2:1; VRCSettings.ForceNoVR=true; VRCSettings.WatchWorlds=false;
             VRC_SdkBuilder.ActiveBuildType=VRC_SdkBuilder.BuildType.Test;
             var earlier=System.Array.ConvertAll(System.Diagnostics.Process.GetProcessesByName("VRChat"),p=>p.Id.ToString());
             await builder.BuildAndTest();
-            if(pens)
+            if(delayedJoin)
             {
                 // 点火・消火と初筆を待ち、公開版とは別のローカルバンドルを開いた公式クライアントだけを照合します。
                 await System.Threading.Tasks.Task.Delay(25000);

@@ -1,5 +1,6 @@
 Shader "豊洲/園灯の光芒"
 {
+    Properties { _Promenade ("護岸の園灯", Range(0,1)) = 0 }
     SubShader
     {
         Tags { "Queue"="Transparent" "RenderType"="Transparent" "IgnoreProjector"="True" }
@@ -14,6 +15,7 @@ Shader "豊洲/園灯の光芒"
             #pragma fragment frag
             #pragma multi_compile_instancing
             #include "UnityCG.cginc"
+            half _Promenade;
 
             struct Geometry
             {
@@ -40,7 +42,9 @@ Shader "豊洲/園灯の光芒"
                 result.delta = vertex.uv * 2 - 1;
                 float3 center = vertex.vertex.xyz - float3(result.delta * 0.88, 0);
                 float3 view = UnityObjectToViewPos(center);
-                view.xy += result.delta * 0.88;
+                // 遠方でも発光面の縁がサブピクセルになってちらつかないよう、歩道灯の光芒だけを広げます。
+                float radius = .88 + _Promenade * min(1.15, max(0,-view.z) * .006);
+                view.xy += result.delta * radius;
                 result.position = mul(UNITY_MATRIX_P, float4(view, 1));
                 return result;
             }
@@ -55,7 +59,8 @@ Shader "豊洲/園灯の光芒"
             {
                 float squaredRadius = dot(pixel.delta, pixel.delta);
                 float haze = exp2(-8 * squaredRadius) * saturate(1 - squaredRadius);
-                return half4(float3(1.0, 0.88, 0.63) * haze * 0.095, 0);
+                float3 tint = lerp(float3(1.0,.88,.63),float3(1.0,.96,.85),_Promenade);
+                return half4(tint * haze * (.095 + _Promenade * .052), 0);
             }
             ENDCG
         }

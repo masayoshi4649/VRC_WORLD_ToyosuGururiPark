@@ -11,6 +11,11 @@
 /[Oo]bj/
 /[Bb]uild/*
 # READMEから参照するワールドの画像
+!/Build/護岸と街並みの改修前後.jpg
+!/Build/豊洲公園から見たドックの照明.jpg
+!/Build/転移と人数を示す水辺案内図.png
+!/Build/遊歩道の陸側にある水辺案内所.png
+!/Build/水辺案内の二人実機検証.json
 !/Build/遊歩道から見た豊洲大橋.png
 !/Build/豊洲公園側から見た水辺.png
 !/Build/富士見橋側から見た遊歩道.png
@@ -47,6 +52,7 @@
 /[Ll]ogs/
 /[Uu]ser[Ss]ettings/
 *.log
+/Survey/__pycache__/
 
 # Memory Profiler generated files
 # MemoryCaptures can get excessive in size

@@ -9,13 +9,14 @@ using UnityEngine.Rendering;
 /// <summary>
 /// 公開都市データを量子化した区画から静的な東京湾の表示モデルを取り込みます。
 /// </summary>
-[ScriptedImporter(4, "toyosubay")]
+[ScriptedImporter(5, "toyosubay")]
 public sealed class ToyosuBayImporter : ScriptedImporter
 {
     private const string ShaderPath = "Assets/Toyosu/Skyline/湾岸の夜景.shader";
     private const string AtlasPath = "Assets/Toyosu/Skyline/窓と外装.png";
     private const string ShorePath = "Assets/Toyosu/Skyline/市場正面の護岸.jpg";
     private const string ParkPath = "Assets/Toyosu/Skyline/北東護岸の地盤範囲.png";
+    private const string DockPath = "Assets/Toyosu/Skyline/ドック広場の地盤範囲.png";
 
     /// <summary>
     /// 都市模型の全区画と共有材質を、シーンから参照可能なメッシュとして登録します。
@@ -28,6 +29,7 @@ public sealed class ToyosuBayImporter : ScriptedImporter
         context.DependsOnSourceAsset(AtlasPath);
         context.DependsOnSourceAsset(ShorePath);
         context.DependsOnArtifact(ParkPath);
+        context.DependsOnArtifact(DockPath);
         Shader shader = AssetDatabase.LoadAssetAtPath<Shader>(ShaderPath);
         Texture2D atlas = AssetDatabase.LoadAssetAtPath<Texture2D>(AtlasPath);
         if (shader == null || atlas == null)
@@ -37,6 +39,9 @@ public sealed class ToyosuBayImporter : ScriptedImporter
         material.SetTexture("_MainTex", atlas);
         material.SetTexture("_MarketShore", AssetDatabase.LoadAssetAtPath<Texture2D>(ShorePath));
         material.SetTexture("_ParkGround", AssetDatabase.LoadAssetAtPath<Texture2D>(ParkPath));
+        var dockGround = AssetDatabase.LoadAssetAtPath<Texture2D>(DockPath);
+        if (!dockGround) throw new InvalidDataException("ドック広場に重なる旧地形を切り取る実測マスクがありません。");
+        material.SetTexture("_DockGround", dockGround);
         material.SetTexture("_PhotoCoverage", BuildCoverage(context));
         context.AddObjectToAsset("night", material);
         var root = new GameObject("東京湾の地形・建物・橋梁");

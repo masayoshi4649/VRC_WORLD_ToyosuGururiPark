@@ -31,6 +31,10 @@ Material:
         m_Texture: {fileID: 2800000, guid: 327c453ab5ac4864eac506c4e4a4a045, type: 3}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
+    - _NorthDockLight:
+        m_Texture: {fileID: 2800000, guid: 19c557a3937137f4c9a9502c5c830095, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
     - _NorthReflection:
         m_Texture: {fileID: 2800000, guid: 0cc50aea2320a0240b6582de26e3861f, type: 3}
         m_Scale: {x: 1, y: 1}
@@ -57,6 +61,7 @@ Material:
     - _FireworkLight: {r: 0, g: 0, b: 0, a: 0}
     - _FireworkOrigin: {r: 0, g: 0, b: 0, a: 0}
     - _MiddleOrigin: {r: 481.97318, g: 0.27, b: 478.58908, a: 1}
+    - _NorthDockRect: {r: 0.034423828, g: 0.48632812, b: 64, a: 8}
     - _NorthOrigin: {r: 1253.4387, g: 0.27, b: 1063.0869, a: 1}
     - _ReflectionOrigin: {r: -32, g: 0.27, b: -11, a: 1}
   m_BuildTextureStacks: []

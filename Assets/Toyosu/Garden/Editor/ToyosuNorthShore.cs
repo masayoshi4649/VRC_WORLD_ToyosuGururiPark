@@ -6,7 +6,7 @@ using UnityEngine;
 using UnityEngine.Rendering;
 
 /// <summary>北西角から豊洲公園までの実測地形を区画ごとに読み、表示する地面をそのまま歩行面にします。</summary>
-[ScriptedImporter(2, "toyosunorth")]
+[ScriptedImporter(3, "toyosunorth")]
 public sealed class ToyosuNorthShore : ScriptedImporter
 {
     const string DirectoryPath = "Assets/Toyosu/Garden/";
@@ -25,9 +25,14 @@ public sealed class ToyosuNorthShore : ScriptedImporter
         var floor = new Material(shader) { name = "北東護岸の実測舗装と芝" };
         floor.mainTexture = Dependency<Texture2D>(context, DirectoryPath + "北東護岸の地表色.jpg");
         floor.SetTexture("_Paving", Dependency<Texture2D>(context, "Assets/Toyosu/仕上げ/石の骨材.png"));
+        floor.SetTexture("_WalkPhoto", Dependency<Texture2D>(context, "Assets/Toyosu/Textures/護岸の舗装.png"));
         floor.SetTexture("_Grass", Dependency<Texture2D>(context, DirectoryPath + "園路の芝.jpg"));
         var leaves = new Material(floor) { name = "北東の樹木と小施設の測量色" };
         leaves.SetFloat("_Ground", 0f);
+        context.DependsOnSourceAsset("Assets/Toyosu/Editor/ToyosuPromenadeFixtures.UpperLights.cs");
+        var upperLamps = ToyosuPromenadeFixtures.UpperLampLookup();
+        context.AddObjectToAsset("市場上段の園灯位置", upperLamps);
+        floor.SetTexture("_UpperLampSites", upperLamps);
         context.AddObjectToAsset("地表材", floor);
         context.AddObjectToAsset("樹冠材", leaves);
         var root = new GameObject("豊洲公園までの北東護岸");

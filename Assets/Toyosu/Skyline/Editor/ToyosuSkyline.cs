@@ -1,4 +1,5 @@
 using System.IO;
+using System.Linq;
 using UnityEditor;
 using UnityEngine;
 
@@ -34,7 +35,58 @@ public static class ToyosuSkyline
         }
         if (details == null) throw new InvalidDataException("市場・住宅・豊洲大橋とスカイツリーの実形状を読み込めません。");
         PrefabUtility.InstantiatePrefab(details, parent);
+        var port = AssetDatabase.LoadAssetAtPath<GameObject>(ToyosuPortImporter.Model);
+        if (port == null) throw new InvalidDataException("豊洲のドックと街区の詳細模型を読み込めません。");
+        var portInstance = (GameObject)PrefabUtility.InstantiatePrefab(port, parent);
+        portInstance.name = ToyosuPortImporter.RootName;
         return instance;
+    }
+
+    // ----------------------------------------
+
+    /// <summary>
+    /// 保存済みシーンでドックの高さと位置、商業棟の実形状、三つの市場屋根の測量色を照合します。
+    /// 引数はありません。返り値はありません（void）。部品・写真・材質が失われた場合は検査に失敗します。
+    /// </summary>
+    public static void VerifyPort()
+    {
+        var port = GameObject.Find(ToyosuPortImporter.RootName);
+        if (!port) throw new InvalidDataException("豊洲の造船ドックと市場の詳細模型がありません。");
+        var parts = port.GetComponentsInChildren<MeshRenderer>();
+        var jib = parts.FirstOrDefault(item => item.name == "造船所のクレーン・水平トラス腕" &&
+            item.sharedMaterial && item.sharedMaterial.GetFloat("_Mode") == 1f);
+        if (!jib || Mathf.Abs(jib.bounds.max.y-28.69f) > .35f ||
+            Vector2.Distance(new Vector2(jib.bounds.center.x,jib.bounds.center.z),new Vector2(1349.8f,1420.1f)) > 2.4f ||
+            new Vector2(jib.bounds.size.x,jib.bounds.size.z).magnitude < 30f)
+            throw new InvalidDataException("ドッククレーンのトラス腕が点群の向き・長さ・標高と一致しません。");
+        if (!parts.Any(item => item.name == "ドック入口の跳ね橋" && item.bounds.max.y > 16f) ||
+            !parts.Any(item => item.name.Contains("04f60cd9") && item.sharedMaterial.shader.name == "豊洲/地物別の夜景" &&
+                item.sharedMaterial.mainTexture &&
+                item.GetComponent<MeshFilter>().sharedMesh.vertexCount > 1000))
+            throw new InvalidDataException("ドックの跳ね橋またはららぽーとの外装写真付き模型がありません。");
+        var walkway = parts.FirstOrDefault(item => item.name == "市場のタワーブリッジ・床桁と手すり");
+        if (!walkway || Vector2.Distance(new Vector2(walkway.bounds.size.x,walkway.bounds.size.z),Vector2.zero) < 62f ||
+            Mathf.Abs(walkway.bounds.max.y - 29.6f) > .5f ||
+            !parts.Any(item => item.name == "市場のタワーブリッジ・金色の縁照明") ||
+            !parts.Any(item => item.name == "市場のタワーブリッジ・透けるガラス手すり") ||
+            !parts.Any(item => item.name == "仲卸棟の銀色の水平ルーバー" && item.bounds.size.x > 160f) ||
+            !parts.Any(item => item.name == "ドックと豊洲公園の実測された園路と植栽地" && item.sharedMaterial.mainTexture) ||
+            !parts.Any(item => item.name == "東京湾岸の広葉樹・実測樹冠") ||
+            !parts.Any(item => item.name == "商業棟の公園側・庇下の照明とガラス入口"))
+            throw new InvalidDataException("市場の高架歩廊の測量寸法、または旧造船所の足元にある部材を確認できません。");
+        var shore = parts.FirstOrDefault(item => item.name == "直線護岸・水下まで連続する石張り");
+        if (!shore || shore.bounds.min.y > -1f || shore.bounds.size.z < 455f ||
+            !parts.Any(item => item.name == "豊洲公園の実測植込み・道路沿いの低木"))
+            throw new InvalidDataException("豊洲公園の水際・植込みまたは岸壁の海面下までの閉じ方を確認できません。");
+        var roofs = parts.Where(item => item.name.StartsWith("市場の緑化屋根・採光帯・設備面・")).ToArray();
+        if (roofs.Length != 3 || roofs.Any(item => !item.sharedMaterial.mainTexture) ||
+            !parts.Any(item => item.name == "水産仲卸売場棟の庇・横連窓・目地") ||
+            parts.Count(item => item.name.StartsWith("塔屋の屋根縁・")) < 4)
+            throw new InvalidDataException("三街区の屋根・市場の晴海運河側外壁・住宅の屋根照明を検証できません。");
+        foreach (var part in parts)
+            if (!part.sharedMaterial || !part.sharedMaterial.shader.isSupported)
+                throw new InvalidDataException("建築景観の材質を描画できません。" + part.name);
+        Debug.Log("豊洲の造船ドック・跳ね橋・住宅と商業街区・三街区の市場屋根と水際の外装を照合しました。");
     }
 }
 

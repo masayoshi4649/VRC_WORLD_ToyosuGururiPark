@@ -66,6 +66,59 @@ Shader "豊洲/地物別の夜景"
             }
 
             /*
+             * 戸境や梁に遮られる一枚の窓の面積を、カメラの画素幅でなめらかに求めます。
+             * 引数は周期座標・窓の半幅（float）。返り値は発光面の被覆率（float）です。
+             */
+            float Aperture(float phase,float halfWidth)
+            {
+                float aa=clamp(fwidth(phase)*.55,.014,.48);
+                return 1.-smoothstep(halfWidth-aa,halfWidth+aa,abs(frac(phase)-.5));
+            }
+
+            /*
+             * 測量外装の濃淡に、住戸・階ごとに独立した明かり、戸境柱と片側のカーテンを合わせます。
+             * 引数は補間値（F）、測量写真と開口（half4）、壁の垂直率（float）。返り値は夜間の外装色（half3）です。
+             */
+            half3 BuildingAtNight(F i,half4 photo,float vertical)
+            {
+                float kind=i.world.w;
+                bool residential=kind<3.5;
+                float2 dim=residential?float2(4.34,3.23):float2(3.15,4.03);
+                float2 face=(i.face-float2(1.32,2.8))/dim;
+                float2 unit=floor(face);
+                float random=Room(unit*.67+floor(unit/4.)*.89);
+                float occupied=smoothstep(residential?.59:.47,residential?.75:.67,random);
+                float width=residential?(.27+.075*Room(unit+4.7)):.36;
+                float glazing=Aperture(face.x,width)*Aperture(face.y,residential?.255:.27);
+                float panes=.68+.32*Aperture(face.x*2.,.42);
+                float curtain=lerp(.53,1.,smoothstep(.14,.34,frac(face.x)+.25*Room(unit.yx+5.1)));
+                float alpha=photo.a;
+                float measured=.27+.73*smoothstep(.11,.72,alpha);
+                half3 panel=(.023+photo.rgb*half3(.139,.151,.167))*(.86+.14*abs(i.normal.z));
+                panel*=.76+.24*Aperture(face.y,.43);
+                half3 light=lerp(half3(.85,.66,.40),half3(1.,.94,.79),Room(unit+11.3));
+                if (!residential) light=lerp(light,half3(.78,.85,.86),.58);
+                float paneLight=glazing*panes*curtain*(.038+occupied*measured*.99);
+                return lerp(.037+photo.rgb*half3(.19,.19,.215),panel+light*paneLight,vertical);
+            }
+
+            /*
+             * ららぽーとの低層棟では長いガラスの開口、落ち着いた上階と柱で切れる明るい店先を分けます。
+             * 引数は補間値（F）、原典写真（half4）、壁の垂直率（float）。返り値は施設外装色（half3）です。
+             */
+            half3 RetailAtNight(F i,half4 photo,float vertical)
+            {
+                float2 module=(i.face-float2(1.7,3.1))/float2(5.9,5.05);
+                float pane=Aperture(module.x,.412)*Aperture(module.y,.30);
+                float opening=smoothstep(.14,.68,photo.a);
+                float shop=.24+.76*Room(float2(floor(module.x*.5),floor(module.y)));
+                float spill=exp2(-abs(i.world.y-8.8)*.30);
+                half3 base=(.04+photo.rgb*half3(.235,.25,.27));
+                half3 glow=lerp(half3(.85,.65,.39),half3(.75,.79,.77),shop*.83);
+                return base+vertical*pane*opening*glow*(.06+.24*shop+.38*spill);
+            }
+
+            /*
              * 実写外装から外壁・ガラス・屋根を描き分け、塔および橋脚には撮影時の灯色を適用します。
              * 引数 i は F 型の補間値、返り値は half4 型の不透明色です。
              */
@@ -82,16 +135,7 @@ Shader "豊洲/地物別の夜景"
                     float vertical = 1.-smoothstep(.26,.71,abs(n.y));
                     c=(.038+day*half3(.37,.38,.40))*(.88+.08*n.y+.06*n.z);
                     if(kind>2.5 && _Textured>.5)
-                    {
-                        // 開口は実写の陰影と周囲の壁の差で決まり、灯色と点灯率だけを各戸で変える。
-                        half opening=pow(saturate(facade.a*1.36),.86);
-                        float2 room=floor(i.face/float2(3.45,3.35));
-                        float occupancy=.045+.955*smoothstep(.33,.76,Room(room));
-                        half3 lamp=lerp(half3(.99,.72,.40),half3(.91,.92,.87),Room(room+3.14));
-                        float floorY=frac((i.face.y-1.9)/3.35);
-                        float sill=.24+.76*smoothstep(.07,.24,floorY)*(1.-smoothstep(.78,.98,floorY));
-                        c+=lamp*(opening*occupancy*vertical*sill*.79);
-                    }
+                        c=BuildingAtNight(i,facade,vertical);
                     else if(kind<2.5)
                     {
                         c+=half3(.045,.052,.060)*vertical*_Textured*smoothstep(.47,.85,lum);
@@ -151,8 +195,12 @@ Shader "豊洲/地物別の夜景"
                 {
                     // 指定の市場夜景の銀灰色外装。上部の傾き、外装の分割目地、庇下の白色光を再現する。
                     float across=dot(p.xz-float2(250.,100.),float2(.768,.640));
-                    float spill=pow(saturate(.5+.5*cos(across*.56)),5.)*exp(-abs(p.y-18.2)*.14);
-                    c=half3(.35,.385,.445)+half3(.19,.19,.18)*spill;
+                    float repeat=frac((across-37.)/71.88)*71.88;
+                    float edge=min(min(abs(repeat-.4),abs(repeat-16.6)),min(abs(repeat-24.2),abs(repeat-40.1)));
+                    float wide=1.42+.055*(p.y-18.);
+                    float gold=exp2(-edge*edge/(wide*wide))*smoothstep(17.5,19.2,p.y);
+                    float joint=smoothstep(.017,.07,abs(frac(across/1.82-p.y*.095+.5)-.5));
+                    c=(half3(.38,.405,.43)*(.88+.12*joint)+half3(.50,.37,.18)*gold)*(.94+.06*n.y);
                 }
                 else if(kind<11.5) c=half3(.115,.134,.155);
                 else if(kind<12.5)
@@ -172,20 +220,25 @@ Shader "豊洲/地物別の夜景"
                 {
                     // 市場の設備塔には航空写真の縦目地・狭い開口を残し、足元と頂部の灯を別々に当てる。
                     half3 day=Photo(i.uv).rgb;
-                    float cross=dot(p.xz-float2(353.01,253.22),float2(-.922,.388));
+                    float2 local=p.xz-float2(353.01,253.22);
+                    float cross=dot(local,float2(-.922,.388));
                     float3 normal=normalize(i.normal);
                     float face=.78+.22*abs(dot(normal.xz,float2(.768,.640)));
                     float fromLamp=(cross-3.2)/max(.9,(35.2-p.y)*.18);
                     float amber=exp2(-fromLamp*fromLamp)*exp2(-abs(p.y-27.4)*.13);
                     float low=exp2(-abs(p.y-6.8)*.195)*(.58+.42*exp2(-abs(cross+1.)*.60));
-                    c=(.088+day*.57)*face+half3(.48,.35,.18)*amber+half3(.37,.43,.49)*low;
+                    float tangent=dot(local,normalize(float2(normal.z+.0001,-normal.x)));
+                    float2 join=abs(frac(float2(tangent/2.36,p.y/6.8)+.5)-.5);
+                    float panel=smoothstep(.003,.011,min(join.x,join.y));
+                    c=(.082+day*.54)*face*(.88+.12*panel)+half3(.34,.25,.13)*amber+half3(.32,.37,.42)*low;
                 }
-                else
+                else if(kind<22.5)
                 {
                     half3 day=Photo(i.uv).rgb;
                     float glow=exp2(-abs(p.y-8.2)*.68)*(.45+.55*abs(n.z));
                     c=(.06+day*half3(.44,.48,.50))+half3(.09,.11,.13)*glow;
                 }
+                else c=RetailAtNight(i,Photo(i.uv),1.-smoothstep(.26,.71,abs(n.y)));
                 #ifndef UNITY_COLORSPACE_GAMMA
                 c=GammaToLinearSpace(c);
                 #endif

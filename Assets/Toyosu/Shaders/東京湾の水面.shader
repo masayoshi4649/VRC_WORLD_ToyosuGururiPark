@@ -10,6 +10,8 @@ Shader "Toyosu/HarbourWater"
         _ReflectionOrigin ("反射撮影位置",Vector)=(0,0,0,0)
         [HideInInspector] _MiddleReflection ("市場前の反射と深度",2D)="black" {}
         [HideInInspector] _NorthReflection ("豊洲公園の反射と深度",2D)="black" {}
+        [HideInInspector] _NorthDockLight ("クレーンの反射光量",2D)="black" {}
+        [HideInInspector] _NorthDockRect ("反射に写ったクレーンの範囲",Vector)=(0,0,0,0)
         [HideInInspector] _MiddleOrigin ("市場前の反射撮影位置",Vector)=(0,0,0,0)
         [HideInInspector] _NorthOrigin ("豊洲公園の反射撮影位置",Vector)=(0,0,0,0)
         _ReflectionCoverage ("対岸写真の方位",2D)="black" {}

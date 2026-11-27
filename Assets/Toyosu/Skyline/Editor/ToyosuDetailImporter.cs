@@ -10,7 +10,7 @@ using UnityEngine.Rendering;
 /// <summary>
 /// PLATEAU の地物別夜景を写真の外装ＵＶ・元の三角形と共に取り込みます。
 /// </summary>
-[ScriptedImporter(1, "toyosudetail")]
+[ScriptedImporter(2, "toyosudetail")]
 public sealed class ToyosuDetailImporter : ScriptedImporter
 {
     private const string ShaderPath = "Assets/Toyosu/Skyline/地物別の夜景.shader";
@@ -83,6 +83,7 @@ public sealed class ToyosuDetailImporter : ScriptedImporter
         if (image >= 0)
             for (int i = 0; i < count; i++)
                 uv[i] = new Vector2(reader.ReadUInt16()/65535f, 1f-reader.ReadUInt16()/65535f);
+        if (kind == 2 && ReplacedPierWall(positions)) return;
         if (kind == 20)
         {
             Vector2[] corners = { Vector2.zero, Vector2.right, Vector2.one, Vector2.zero, Vector2.one, Vector2.up };
@@ -121,6 +122,27 @@ public sealed class ToyosuDetailImporter : ScriptedImporter
         renderer.receiveShadows = false;
         renderer.reflectionProbeUsage = ReflectionProbeUsage.Off;
         renderer.lightProbeUsage = LightProbeUsage.Off;
+    }
+    // ----------------------------------------
+
+    /// <summary>
+    /// 下段園路を塞いでいた市場桟橋の旧簡略壁を、輪郭と下端・天端の実座標で識別します。
+    /// 引数は都市模型の一部材の世界座標（Vector3[]）です。返り値は現地断面に置き換える部材か（bool）です。
+    /// </summary>
+    private static bool ReplacedPierWall(Vector3[] points)
+    {
+        var axis = new Vector2(103.05f,85.4f).normalized;
+        var normal = new Vector2(axis.y,-axis.x);
+        bool bottom=false, top=false;
+        foreach (var p in points)
+        {
+            var relative=new Vector2(p.x+9.35f,p.z-13.55f);
+            float s=Vector2.Dot(relative,axis),d=Vector2.Dot(relative,normal);
+            if(s<271.3f || s>276.9f || d< -3.2f || d>11.5f || p.y<-.1f || p.y>6.42f)return false;
+            bottom|=p.y<.2f;
+            top|=p.y>6f;
+        }
+        return top && bottom;
     }
 }
 

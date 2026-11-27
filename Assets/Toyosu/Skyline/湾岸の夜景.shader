@@ -6,6 +6,7 @@ Shader "豊洲/湾岸の夜景"
         _PhotoCoverage ("撮影方位の有効範囲", 2D) = "black" {}
         _MarketShore ("市場正面の国土地理院空中写真", 2D) = "gray" {}
         _ParkGround ("北東護岸の実測範囲", 2D) = "black" {}
+        _DockGround ("旧造船所の実測地表", 2D) = "black" {}
     }
     SubShader
     {
@@ -21,6 +22,7 @@ Shader "豊洲/湾岸の夜景"
             #include "UnityCG.cginc"
             #include "../Shaders/園路から見る遠景.cginc"
             sampler2D _MainTex, _PhotoCoverage, _MarketShore, _ParkGround;
+            sampler2D _DockGround;
             struct Input
             {
                 float4 vertex : POSITION;
@@ -125,6 +127,8 @@ Shader "豊洲/湾岸の夜景"
                 else if(kind<16.5)
                 {
                     ToyosuClipNorthGround(p.xz,_ParkGround);
+                    float2 dockUv=(p.xz-float2(1140.,1158.))/512.;
+                    if(all(dockUv>=0.) && all(dockUv<=1.) && tex2D(_DockGround,dockUv).r>.5) discard;
                     // 南東沿岸は東京都の測量から復元した遊歩道・芝生・護岸の高さを表示する。
                     float2 shore=p.xz-float2(-13.21,-28.49);
                     float2 park=float2(dot(shore,float2(.635,-.7725)),dot(shore,float2(.7725,.635)));

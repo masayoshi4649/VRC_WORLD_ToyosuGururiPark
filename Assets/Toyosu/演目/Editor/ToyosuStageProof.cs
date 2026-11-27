@@ -45,7 +45,7 @@ public static class ToyosuStageProof
             background = Capture(camera, "停止時");
             foreach (bool portrait in new[] { false, true }) CheckVideo(portrait, screen, surface, camera, background);
             var seats = Object.FindObjectsOfType<Transform>().Where(t => t.name.StartsWith("海を望む座席 ", StringComparison.Ordinal)).ToArray();
-            ToyosuTerrace.VerifySeatLayout(seats);
+            ToyosuTerrace.VerifyTerraceLayout(seats);
             Rect largest = ToyosuDroneStage.ContentRect(16f / 9);
             var deck=Object.FindObjectsOfType<ToyosuVideoController>().Single(d=>d.roomId==0);
             Vector3 middle=seats.Aggregate(Vector3.zero,(sum,seat)=>sum+seat.position)/seats.Length;

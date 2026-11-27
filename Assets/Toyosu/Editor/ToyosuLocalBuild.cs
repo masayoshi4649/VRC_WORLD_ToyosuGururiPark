@@ -49,6 +49,10 @@ public static class ToyosuLocalBuild
             ValidateStations();
             ToyosuBoundaryTrial.Verify();
             ToyosuShowPanel.VerifyWestAccess();
+            ToyosuParkGuideTrial.Verify();
+            ToyosuSkyline.VerifyPort();
+            ToyosuBridgeUndersides.Verify();
+            ToyosuShoreStructures.Verify();
             AssetDatabase.SaveAssets();
 
             // ----------------------------------------

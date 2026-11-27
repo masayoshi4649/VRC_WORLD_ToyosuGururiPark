@@ -1,8 +1,11 @@
 #ifndef TOYOSU_WATER_REFLECTION_INCLUDED
 #define TOYOSU_WATER_REFLECTION_INCLUDED
 
-sampler2D _HarbourReflection, _ReflectionCoverage, _MiddleReflection, _NorthReflection;
+#include "ドックの演色照明.cginc"
+
+sampler2D _HarbourReflection, _ReflectionCoverage, _MiddleReflection, _NorthReflection, _NorthDockLight;
 float4 _ReflectionOrigin, _MiddleOrigin, _NorthOrigin;
+float4 _NorthDockRect;
 
 /*
  * 真北から時計回りの方位と、水平線付近を拡大した高さを求める。
@@ -18,10 +21,10 @@ float2 ToyosuReflectionUV(float3 direction)
 // ----------------------------------------
 /*
  * 撮影した対数距離を使い、反射線と同じ地物が見える方向へ二回再投影する。
- * 引数は色と距離の画像（sampler2D）、撮影位置・仮想の目・反射方向（float3）、ミップ段階（float）。
- * 返り値（float3）は再投影した輝度。
+ * 引数は色と距離の画像（sampler2D）、撮影位置・仮想の目・反射方向（float3）。
+ * 返り値（float2）は再投影した画像座標です。
  */
-float3 ToyosuDepthReflection(sampler2D panorama, float3 origin, float3 virtualEye, float3 ray, float mip)
+float2 ToyosuDepthUV(sampler2D panorama, float3 origin, float3 virtualEye, float3 ray)
 {
     float3 offset = virtualEye - origin;
     float along = dot(offset, ray);
@@ -36,7 +39,40 @@ float3 ToyosuDepthReflection(sampler2D panorama, float3 origin, float3 virtualEy
         if (discriminant > 0 && forward > 0)
             direction = normalize(offset + ray * forward);
     }
-    return tex2Dlod(panorama, float4(ToyosuReflectionUV(direction), 0, mip)).rgb;
+    return ToyosuReflectionUV(direction);
+}
+
+/*
+ * 機能：再投影した対岸の輝度を読み取ります。
+ * 引数は色と距離の画像（sampler2D）、撮影位置・仮想の目・反射方向（float3）、ミップ段階（float）。
+ * 返り値（float3）は指定方向の反射輝度です。
+ */
+float3 ToyosuDepthReflection(sampler2D panorama, float3 origin, float3 virtualEye, float3 ray, float mip)
+{
+    float2 uv = ToyosuDepthUV(panorama, origin, virtualEye, ray);
+    return tex2Dlod(panorama, float4(uv, 0, mip)).rgb;
+}
+
+// ----------------------------------------
+/*
+ * 機能：豊洲公園の反射に、物陰を除いて写ったクレーンの灯具だけを現時刻の色で重ねます。
+ * 引数は仮想の目・反射方向（float3）、ミップ段階（float）。返り値（float3）は合成後の反射輝度です。
+ */
+float3 ToyosuNorthReflection(float3 virtualEye, float3 ray, float mip)
+{
+    float2 uv = ToyosuDepthUV(_NorthReflection, _NorthOrigin.xyz, virtualEye, ray);
+    float3 color = tex2Dlod(_NorthReflection, float4(uv, 0, mip)).rgb;
+    float2 patchUV = (uv - _NorthDockRect.xy) * _NorthDockRect.zw;
+    UNITY_BRANCH if (all(patchUV > 0) && all(patchUV < 1))
+    {
+        float light = tex2Dlod(_NorthDockLight, float4(patchUV, 0, mip)).r;
+        half3 lamp = ToyosuDockColor();
+        #ifndef UNITY_COLORSPACE_GAMMA
+        lamp = GammaToLinearSpace(lamp);
+        #endif
+        color += light * lamp;
+    }
+    return color;
 }
 
 // ----------------------------------------
@@ -90,11 +126,11 @@ float3 ToyosuReflectedHarbour(float3 water, float3 eye, float3 normal, float mip
     float first = smoothstep(75, 290, along);
     if (first <= 0) return ToyosuSeatingReflection(virtualEye, ray, mip);
     float second = smoothstep(.28, .72, dot(eye.xz - _MiddleOrigin.xz, axis) / dot(axis, axis));
-    if (second >= 1) return ToyosuDepthReflection(_NorthReflection, _NorthOrigin.xyz, virtualEye, ray, mip);
+    if (second >= 1) return ToyosuNorthReflection(virtualEye, ray, mip);
     float3 market = ToyosuDepthReflection(_MiddleReflection, _MiddleOrigin.xyz, virtualEye, ray, mip);
     if (first < 1) return lerp(ToyosuSeatingReflection(virtualEye, ray, mip), market, first);
     if (second <= 0) return market;
-    return lerp(market, ToyosuDepthReflection(_NorthReflection, _NorthOrigin.xyz, virtualEye, ray, mip), second);
+    return lerp(market, ToyosuNorthReflection(virtualEye, ray, mip), second);
 }
 
 #endif

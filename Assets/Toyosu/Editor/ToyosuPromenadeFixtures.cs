@@ -1,14 +1,18 @@
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using Newtonsoft.Json.Linq;
 using UnityEngine;
 
 /// <summary>夜の走行映像と測量色を基に、北東護岸の柵・浮環・腰掛けと両岸の園灯を配置します。</summary>
-internal static class ToyosuPromenadeFixtures
+internal static partial class ToyosuPromenadeFixtures
 {
     const float RailInset = .18f;
     const float LampSpacing = 26f;
     static readonly Vector3 Up = Vector3.up;
+    internal const string BenchSeatPrefix = "水辺の独立ベンチ ";
+    internal static readonly float[][] BenchSites=JObject.Parse(File.ReadAllText("Survey/護岸の立体園路.json"))
+        ["下段の独立ベンチ"].ToObject<float[][]>();
 
     /// <summary>
     /// 既存の護岸柵の先から豊洲公園までを実測水際に沿ってつなぎます。
@@ -83,9 +87,6 @@ internal static class ToyosuPromenadeFixtures
                     basePoint.y = Ground(terrain, basePoint);
                     Lamp(basePoint, edge, right, fixtures, lenses, halos);
                 }
-                // 走行動画07分15秒の芝法面下の腰掛け。座面は水側を向き、通行帯の陸側に収めます。
-                if (k >= 14 && k <= 26 && k % 3 == 2)
-                    Bench(basePoint - edge * 2.2f, edge, right, terrain, fixtures, planks);
                 // 02分30秒、05分15秒、06分15秒の浮環。柵の陸側へ掛けます。
                 if (k % 6 == 2)
                 {
@@ -97,8 +98,26 @@ internal static class ToyosuPromenadeFixtures
         }
 
         // ----------------------------------------
+        UpperLights(coast[0], axis, terrain, fixtures, lenses, halos);
+
+        // ----------------------------------------
+        // 07分15秒の芝階段の豊洲側、08分07秒と08分37秒の桟橋両側に芝下のベンチが並んでいます。
+        var inland=Vector3.Cross(Up,axis);
+        var benchSeats=new GameObject("遊歩道の独立ベンチの着席位置").transform;
+        benchSeats.SetParent(root,false);
+        for(int i=0;i<BenchSites.Length;i++)
+        {
+            var site=BenchSites[i];
+            var foot=coast[0]+axis*site[0]+inland*site[1];
+            foot.y=Ground(terrain,foot);
+            Bench(foot,axis,inland,fixtures,planks);
+            for(int slot=0;slot<2;slot++)
+                ToyosuTerrace.Seat(benchSeats,BenchSeatName(i,slot),BenchSeat(foot,axis,inland,slot),-inland,.46f);
+        }
         fixtures.Save(root, "北東護岸の園灯とベンチの脚", steel, true);
-        planks.Save(root, "芝法面下のベンチの板", ToyosuWorld.SurfaceMaterial("段床の長尺板"), true);
+        var benchWood=new Material(ToyosuWorld.SurfaceMaterial("段床の長尺板"));
+        benchWood.SetColor("_Color",new Color(.53f,.62f,.67f));
+        planks.Save(root, "芝法面下のベンチの板", ToyosuWorld.Store(benchWood,"法面下のベンチの濃色板"), true);
         orange.Save(root, "北東護岸の救命浮環", ToyosuWorld.SurfaceMaterial("救命浮環"));
         white.Save(root, "北東護岸の浮環の反射帯", ToyosuWorld.SurfaceMaterial("浮環の反射帯"));
         var lamp = new Material(Shader.Find("Toyosu/ParkFinish"));
@@ -107,6 +126,7 @@ internal static class ToyosuPromenadeFixtures
         var lampMaterial = ToyosuWorld.Store(lamp, "北東護岸の白色園灯");
         lenses.Save(root, "北東護岸の園灯の発光面", lampMaterial);
         var glow = new Material(Shader.Find("豊洲/園灯の光芒"));
+        glow.SetFloat("_Promenade",1f);
         var glowMaterial = ToyosuWorld.Store(glow, "北東護岸の園灯の光芒");
         halos.Save(root, "北東護岸の園灯の光芒", glowMaterial);
         SouthLights(root, steel, lampMaterial, glowMaterial);
@@ -201,11 +221,13 @@ internal static class ToyosuPromenadeFixtures
 
     /// <summary>
     /// 走行映像04分15秒と07分15秒の陸側の園灯を、末広がりの白いカバーと平たい笠で組み立てます。
-    /// 引数 foot・along・right（Vector3）は柱脚、護岸方向、陸向き、steel・lens・halo（ToyosuMesh）は出力先です。返り値はありません。
+    /// 引数 foot・along・right（Vector3）は柱脚、護岸方向、陸向き、steel・lens・halo（ToyosuMesh）は出力先、
+    /// shaftHeight・radius（float）は柱脚から発光面下端までの高さと笠の半径です。返り値はありません。
     /// </summary>
-    static void Lamp(Vector3 foot, Vector3 along, Vector3 right, ToyosuMesh steel, ToyosuMesh lens, ToyosuMesh halo)
+    static void Lamp(Vector3 foot, Vector3 along, Vector3 right, ToyosuMesh steel, ToyosuMesh lens, ToyosuMesh halo,
+        float shaftHeight = 4.34f, float radius = .29f)
     {
-        var top = foot + Up * 4.34f;
+        var top = foot + Up * shaftHeight;
         steel.Tube(foot, top, .071f, 8);
         for (int i = 0; i < 10; i++)
         {
@@ -213,8 +235,8 @@ internal static class ToyosuPromenadeFixtures
             var u = along * Mathf.Cos(a) + right * Mathf.Sin(a);
             var v = along * Mathf.Cos(b) + right * Mathf.Sin(b);
             var rim = top + Up * .20f;
-            lens.Quad(top + u * .11f, top + v * .11f, rim + v * .27f, rim + u * .27f, u + v);
-            steel.Quad(rim + u * .29f, rim + v * .29f, rim + Up * .045f, rim + Up * .045f, Up);
+            lens.Quad(top + u * .11f, top + v * .11f, rim + v * (radius-.02f), rim + u * (radius-.02f), u + v);
+            steel.Quad(rim + u * radius, rim + v * radius, rim + Up * .045f, rim + Up * .045f, Up);
         }
         Glow(top + Up * .12f, halo);
     }
@@ -263,21 +285,60 @@ internal static class ToyosuPromenadeFixtures
 
     /// <summary>
     /// 二本の脚で座面と背板を支えるベンチを、通路と平行に置きます。
-    /// 引数 foot・along・right（Vector3）は位置・長手・陸向き、terrain（MeshCollider[]）は地表、steel・wood（ToyosuMesh）は脚と板です。返り値はありません。
+    /// 引数 foot・along・right（Vector3）は接地位置・長手・陸向き、steel・wood（ToyosuMesh）は脚と板です。返り値はありません。
     /// </summary>
-    static void Bench(Vector3 foot, Vector3 along, Vector3 right, MeshCollider[] terrain, ToyosuMesh steel, ToyosuMesh wood)
+    static void Bench(Vector3 foot, Vector3 along, Vector3 right, ToyosuMesh steel, ToyosuMesh wood)
     {
-        foot.y = Ground(terrain, foot);
         foreach (float offset in new[] { -.62f, .62f })
         {
             var leg = foot + along * offset;
-            steel.Box(leg + Up * .20f, along * .04f, Up * .20f, right * .16f);
+            steel.Box(leg+Up*.025f,along*.048f,Up*.025f,right*.235f);
+            steel.Tube(leg-right*.175f+Up*.044f,leg-right*.095f+Up*.391f,.028f,8);
+            steel.Tube(leg+right*.178f+Up*.044f,leg+right*.118f+Up*.391f,.028f,8);
+            steel.Box(leg+Up*.388f,along*.046f,Up*.022f,right*.218f);
             steel.Tube(leg + right * .19f + Up * .36f, leg + right * .26f + Up * .85f, .025f, 8);
         }
         for (int i = 0; i < 4; i++)
             wood.Box(foot + Up * .43f + right * ((i - 1.5f) * .111f), along * .93f, Up * .03f, right * .051f);
         for (int i = 0; i < 3; i++)
             wood.Box(foot + right * (.202f + i * .012f) + Up * (.62f + i * .085f), along * .93f, Up * .036f, right * .027f);
+    }
+
+    /// <summary>
+    /// 独立ベンチの位置番号と座る側から、一意の座席名を作ります。
+    /// 引数はベンチ番号・席番号（int、ゼロ始まり）。返り値は座席名（string）です。
+    /// </summary>
+    static string BenchSeatName(int bench,int slot) => BenchSeatPrefix+(bench+1).ToString("00")+"・"+(slot+1)+"番";
+
+    /// <summary>
+    /// 二人の腰を90cm離し、正面からの操作と膝先に余裕のある２枚目の板に合わせます。
+    /// 引数は接地位置・長手・陸向き（Vector3）、席番号（int）。返り値は座面の世界位置（Vector3）です。
+    /// </summary>
+    static Vector3 BenchSeat(Vector3 foot,Vector3 axis,Vector3 inland,int slot) =>
+        foot+axis*(slot==0 ? -.46f : .46f)-inland*.0555f+Up*.46f;
+
+    /// <summary>
+    /// 全独立ベンチの２席の間隔・向き・座面位置を歩道の設計位置と照合します。
+    /// 引数はシーンにある該当の座席（Transform[]）。返り値はありません（void）。
+    /// </summary>
+    internal static void VerifyBenches(Transform[] seats)
+    {
+        if(seats.Length!=BenchSites.Length*2)throw new InvalidDataException("下段遊歩道のベンチが二人掛けになっていません。");
+        var map=seats.ToDictionary(s=>s.name);
+        var axis=(ToyosuWalkArea.NorthQuay[1]-ToyosuWalkArea.NorthQuay[0]).normalized;
+        var inland=Vector3.Cross(Up,axis);
+        for(int i=0;i<BenchSites.Length;i++)
+        {
+            var site=BenchSites[i];
+            var foot=ToyosuWalkArea.NorthQuay[0]+axis*site[0]+inland*site[1];
+            for(int slot=0;slot<2;slot++)
+            {
+                var expected=BenchSeat(foot,axis,inland,slot);
+                if(!map.TryGetValue(BenchSeatName(i,slot),out var s) || Vector3.Angle(s.forward,-inland)>.15f ||
+                    Vector3.ProjectOnPlane(s.position-expected,Up).magnitude>.012f)
+                    throw new InvalidDataException(BenchSeatName(i,slot)+"が実際の板の位置または向きと一致しません。");
+            }
+        }
     }
 
     /// <summary>

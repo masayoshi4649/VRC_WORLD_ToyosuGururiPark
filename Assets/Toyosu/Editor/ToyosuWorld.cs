@@ -221,12 +221,15 @@ public static class ToyosuWorld
         Environment(root);
         new ToyosuTerrace(root).Build();
         ToyosuSkyline.Build(root);
+        ToyosuBridgeUndersides.Build(root);
         ToyosuGarden.Build(root);
         ToyosuNorthShore.Build(root);
         ToyosuPromenadeFixtures.Build(root);
+        ToyosuShoreStructures.Build(root);
         ToyosuPhotoHorizon.Build(root);
         Illuminate(root);
         ToyosuWaterReflection.Bake(root);
+        ToyosuParkGuideBuilder.Build(root);
         ToyosuShowPanel.Build(root);
         var videos=root.GetComponentsInChildren<ToyosuVideoController>(true).OrderBy(video=>video.roomId).ToArray();
         ToyosuParkPickups.Build(root);
@@ -269,6 +272,7 @@ public static class ToyosuWorld
             Photograph(park,along+right*.14f,"豊洲公園へ向かう終端");
             var south=ToyosuTentRoom.Origin+ToyosuTentRoom.Along*313f+ToyosuTentRoom.Inland*5.4f;
             Photograph(south,-ToyosuTentRoom.Along-ToyosuTentRoom.Inland*.23f,"富士見橋側から見た遊歩道");
+            CaptureMarket(camera,target);
         }
         finally
         {
@@ -290,6 +294,22 @@ public static class ToyosuWorld
             var eye=hit.point+Vector3.up*1.62f;
             Capture(camera,target,eye,eye+direction*80f-Vector3.up*2.4f,64f,name);
         }
+    }
+
+    // ----------------------------------------
+
+    /// <summary>
+    /// 豊洲市場を先端広場と豊洲大橋西側の歩道から撮影し、同じ画角で各版を照合します。
+    /// 引数 camera（Camera）は撮影用カメラ、target（RenderTexture）は描画先です。返り値はありません（void）。
+    /// </summary>
+    private static void CaptureMarket(Camera camera,RenderTexture target)
+    {
+        var upperWalk=new Vector3(9,6.94f,-6);
+        Capture(camera,target,upperWalk,upperWalk+Quaternion.Euler(-2,78,0)*Vector3.forward*450,36,"公園から見た豊洲市場");
+        Capture(camera,target,upperWalk,upperWalk+Quaternion.Euler(-2.8f,65,0)*Vector3.forward*450,19,"市場の銀色外装と窓");
+        var marketReference=new Vector3(530.7f,18.8f,614.2f);
+        ToyosuWaterReflection.AtMarket(camera,new Vector3(453,.32f,494),()=>
+            Capture(camera,target,marketReference,new Vector3(367.3f,22.6f,218.8f),13,"資料照合用・豊洲大橋から見た市場"));
     }
 
     // ----------------------------------------
@@ -368,13 +388,8 @@ public static class ToyosuWorld
             Capture(cam,target,lowWalk,lowWalk+wingInland*5.8f-wingAlong*4.1f+Vector3.up*.42f,76,"テント南西の園路から見た階段と擁壁");
             var guardEye=ToyosuTentRoom.Origin+ToyosuTentRoom.Along*(375.35f-1.32f)+ToyosuTentRoom.Inland*5.7f+Vector3.up*3.58f;
             Capture(cam,target,guardEye,guardEye+ToyosuTentRoom.Along*5f+ToyosuTentRoom.Inland*2.1f-Vector3.up*.36f,72,"富士見橋手前の通行端");
+            CaptureMarket(cam,target);
             var upperWalk=new Vector3(9,6.94f,-6);
-            Capture(cam,target,upperWalk,upperWalk+Quaternion.Euler(-2,78,0)*Vector3.forward*450,36,"公園から見た豊洲市場");
-            Capture(cam,target,upperWalk,upperWalk+Quaternion.Euler(-2.8f,65,0)*Vector3.forward*450,19,"市場の銀色外装と窓");
-            // 比較写真は園内より北にある豊洲大橋西側の歩道から南を向いています。
-            var marketReference=new Vector3(530.7f,18.8f,614.2f);
-            ToyosuWaterReflection.AtMarket(cam,new Vector3(453,.32f,494),()=>
-                Capture(cam,target,marketReference,new Vector3(367.3f,22.6f,218.8f),13,"資料照合用・豊洲大橋から見た市場"));
             var edge=new Vector3(-8.1f,3.64f,-19);
             Capture(cam,target,edge,edge+Quaternion.Euler(-2,297,0)*Vector3.forward*1200,20,"外縁から東京タワー方面");
             var northQuay=new Vector3(-6.8f,3.68f,6);
@@ -446,7 +461,7 @@ public static class ToyosuWorld
     /// 引数はカメラ（Camera）、描画先（RenderTexture）、視点と注視点（Vector3）、縦画角（float）、名前と出力先（string）。
     /// 返り値はありません。
     /// </summary>
-    static void Capture(Camera cam,RenderTexture target,Vector3 from,Vector3 to,float fov,string name,string directory="Build")
+    internal static void Capture(Camera cam,RenderTexture target,Vector3 from,Vector3 to,float fov,string name,string directory="Build")
     {
         cam.transform.SetPositionAndRotation(from,Quaternion.LookRotation(to-from));
         cam.fieldOfView=fov;

@@ -217,16 +217,16 @@ internal sealed partial class ToyosuTerrace
 
     /// <summary>
     /// SDK の椅子から家具の表示だけを除き、段床に着席判定を合わせます。
-    /// 引数は座面前端寄りの位置・海向きの正面（Vector3）、離席時の高さ差（float、m）。
+    /// 引数は着席グループ（Transform）、席名（string）、座面前端寄りの位置・海向きの正面（Vector3）、離席時の高さ差（float、m）。
     /// 返り値はありません。
     /// </summary>
-    void Seat(Vector3 point,Vector3 forward,float drop)
+    internal static void Seat(Transform parent,string label,Vector3 point,Vector3 forward,float drop)
     {
-        var go=(GameObject)PrefabUtility.InstantiatePrefab(AssetDatabase.LoadAssetAtPath<GameObject>(ChairPath),seats);
+        var go=(GameObject)PrefabUtility.InstantiatePrefab(AssetDatabase.LoadAssetAtPath<GameObject>(ChairPath),parent);
         PrefabUtility.UnpackPrefabInstance(go,PrefabUnpackMode.Completely,InteractionMode.AutomatedAction);
         var model=go.GetComponentInChildren<MeshRenderer>();
         if (model!=null) UnityEngine.Object.DestroyImmediate(model.gameObject);
-        go.name="海を望む座席 "+(++seatCount).ToString("000");
+        go.name=label;
         go.transform.SetPositionAndRotation(point,Quaternion.LookRotation(forward));
         var station=go.GetComponent<VRCStation>();
         // 板の前端から16 cmの位置に腰を置き、標準座位を基準に各アバターの腿の骨で微調整します。
@@ -250,7 +250,8 @@ internal sealed partial class ToyosuTerrace
     void Stations()
     {
         foreach(var place in SeatLayout)
-            Seat(place.Position,place.Forward,Level[place.Row]-(place.Row==0 ? Promenade : Level[place.Row-1]));
+            Seat(seats,"海を望む座席 "+(++seatCount).ToString("000"),place.Position,place.Forward,
+                Level[place.Row]-(place.Row==0 ? Promenade : Level[place.Row-1]));
     }
 
     // ----------------------------------------
