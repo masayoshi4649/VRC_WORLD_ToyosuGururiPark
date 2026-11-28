@@ -31,6 +31,35 @@ public static class ToyosuWaterfrontReview
             camera.clearFlags = CameraClearFlags.Skybox;
             camera.nearClipPlane = .04f;
             camera.farClipPlane = 14000f;
+            if (Array.IndexOf(Environment.GetCommandLineArgs(), "-toyosuBridgeRevision") >= 0)
+            {
+                Take(1160, 22, along - inland * .12f, 63, "海沿いから晴海大橋の南詰", false, 9f);
+                Take(1372, 34, -along + inland * .55f, 62, "豊洲側から見返す晴海大橋", false, 9f);
+                Take(1000, 20, along + inland * .22f, 65, "豊洲大橋東の園路から新豊洲", false, 9f);
+                Take(1150, 26, -along + inland * .2f, 65, "新豊洲から豊洲大橋へ戻る園路", false, 9f);
+                Take(993, 16.4f, along * .72f + inland * .70f, 60, "沿岸施設の基壇と入口", false, 9f);
+                Take(1365, 12, inland + Vector3.up * .18f, 63, "園路から見た豊洲ピットの正面", false, 9f);
+                Take(1060, 18, -along * .75f + inland * .60f, 62, "沿岸施設を東から見た目線", false, 9f);
+                Take(1040, 3, -along + inland * .09f, 62, "下段の園路から豊洲大橋を振り返る", false, 9f);
+                Take(1080, 17, -along + inland * .37f, 60, "海辺の受取と注文の窓口", false, 9f);
+                Take(843, 6, -along + inland * .42f, 63, "豊洲大橋の東詰と衝立");
+                Take(810, 3, inland + along * .18f, 78, "豊洲大橋の桁下から段席");
+                ToyosuWorld.Capture(camera,target,new Vector3(154.22f,3.36f,138.54f),
+                    new Vector3(147.44f,2.65f,129.95f),65,"市場側の独立ベンチの列",directory);
+                ToyosuWorld.Capture(camera,target,new Vector3(153.13f,3.60f,131.71f),
+                    new Vector3(146.56f,2.55f,130.55f),60,"独立ベンチの背板と鋳物脚",directory);
+                ToyosuWorld.Capture(camera,target,new Vector3(21.8f,7.2f,4.8f),
+                    new Vector3(27.42f,5.98f,5.25f),64,"天幕前の木卓とベンチ",directory);
+                ToyosuWorld.Capture(camera,target,new Vector3(79.11f,7.53f,-89.62f),
+                    new Vector3(74.12f,5.95f,-89.19f),57,"天幕の下に並ぶ座板",directory);
+                ToyosuWorld.Capture(camera,target,new Vector3(81.71f,7.04f,-91.05f),
+                    new Vector3(74.11f,6.59f,-89.20f),67,"南東側の卓と白い天幕の骨組み",directory);
+                ToyosuWorld.Capture(camera,target,new Vector3(39.80f,6.96f,6.35f),
+                    new Vector3(35.24f,5.94f,5.03f),63,"先端の広場の背なしベンチ",directory);
+                ToyosuWorld.Capture(camera,target,new Vector3(1402.52f,6.96f,1093.20f),
+                    new Vector3(1408.17f,5.94f,1094.78f),59,"豊洲公園側の上段に並ぶ背なしベンチ",directory);
+                return;
+            }
             Take(291, 4, -along + inland * .09f, 62, "桟橋と園路の立体交差");
             Take(261, 3, -along, 65, "桟橋下を通る目線");
             Take(826, 3, -along + inland * .36f, 63, "豊洲大橋下の段床");

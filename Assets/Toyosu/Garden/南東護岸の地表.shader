@@ -54,6 +54,12 @@ Shader "豊洲/南東の実測護岸"
                     grain=LinearToGammaSpaceExact(grain);
                     #endif
                     color=lerp(color*(.79+.45*grain)*(1-.18*mortar),color*(.66+.74*detail),grass);
+                    // 13分39秒の木卓列は芝帯です。航空写真で白い屋根を拾った場所では、隣接する舗装の白目地を芝に焼き込みません。
+                    float bank=n-.00215*s;
+                    float lawn=smoothstep(47.9,49.2,s)*(1-smoothstep(124.2,126.0,s))
+                        *smoothstep(26.55,26.85,bank)*(1-smoothstep(35.28,35.58,bank));
+                    half3 blades=tex2D(_Grass,i.world.xz/float2(3.17,2.61)+float2(.37,.22)).rgb;
+                    color=lerp(color,lerp(detail,blades,.20)*1.17,lawn);
                 }
                 float ds=(frac((s-20)/19.2+.5)-.5)*19.2;
                 float dn=n-14.1;float lamp=1/(1+(ds*ds+dn*dn)*.043);

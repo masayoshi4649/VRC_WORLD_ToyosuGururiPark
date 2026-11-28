@@ -77,7 +77,7 @@ public static class ToyosuBoundaryTrial
     static int VerifyHeights(MeshCollider floor)
     {
         var names = new HashSet<string> { "段床の長尺板", "上段の広場", "遊歩道の舗装", "石の横断帯",
-            "護岸の石", ToyosuShoreImporter.Ground, "談話室の床シート", "園路と背後の施設", "法面と広場の芝", "翼端の一般階段・スロープ・縁石", "植えます・枝・調度" };
+            "護岸の石", ToyosuShoreImporter.Ground, ToyosuGarden.UpperWalkway, "談話室の床シート", "園路と背後の施設", "法面と広場の芝", "翼端の一般階段・スロープ・縁石", "植えます・枝・調度" };
         var renderers = UnityEngine.Object.FindObjectsOfType<MeshFilter>().Where(part => names.Contains(part.name)).ToArray();
         if (renderers.Select(r=>r.name).Distinct().Count()!=names.Count || renderers.Count(r=>r.name=="談話室の床シート")!=2) throw new InvalidDataException("歩行面の見た目を照合する描画メッシュが不足しています。");
         var temporary = new List<GameObject>();

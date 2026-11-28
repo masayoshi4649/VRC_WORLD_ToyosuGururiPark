@@ -74,6 +74,20 @@ def 補完(格納先, 地盤):
     """
     資料 = json.loads((根/'Survey/園路から見る街区の地物.json').read_text('utf-8'))
     表 = {番号:{'配信元':url,'種':種} for url,群 in 資料.items() for 番号,種 in 群}
+    # 新豊洲の地物は実写外装の全周模型で表示します。補完を後から実行しても旧外壁を再び重ねません。
+    沿岸 = json.loads((根/'Survey/豊洲大橋東の沿岸建物.json').read_text('utf-8'))
+    for 地物群 in 沿岸['建物の原典'].values():
+        for 番号 in 地物群:
+            表.pop(番号,None)
+    外縁 = json.loads((根/'Survey/園路の外縁の施設.json').read_text('utf-8'))
+    for 地物群 in 外縁['図郭'].values():
+        for 番号 in 地物群:
+            表.pop(番号,None)
+    広場=json.loads((根/'Survey/先端広場の屋根と小施設.json').read_text('utf-8'))
+    for 内訳 in 広場['都市模型と照合した原典'].values():
+        for 地物群 in 内訳.values():
+            for 番号 in 地物群:
+                表.pop(番号,None)
     全形 = 建物を読む(格納先,表,False)
     街区 = 遠景/'湾岸の都市模型.toyosubay'
     元 = gzip.decompress(街区.read_bytes())

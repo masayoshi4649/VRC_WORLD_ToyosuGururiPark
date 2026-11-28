@@ -11,8 +11,9 @@ internal static partial class ToyosuPromenadeFixtures
     const float LampSpacing = 26f;
     static readonly Vector3 Up = Vector3.up;
     internal const string BenchSeatPrefix = "水辺の独立ベンチ ";
-    internal static readonly float[][] BenchSites=JObject.Parse(File.ReadAllText("Survey/護岸の立体園路.json"))
-        ["下段の独立ベンチ"].ToObject<float[][]>();
+    static readonly JObject Survey=JObject.Parse(File.ReadAllText("Survey/護岸の立体園路.json"));
+    internal static readonly float[][] BenchSites=Survey["下段の独立ベンチ"].ToObject<float[][]>()
+        .Concat(Survey["上段の独立ベンチ"].ToObject<float[][]>()).ToArray();
 
     /// <summary>
     /// 既存の護岸柵の先から豊洲公園までを実測水際に沿ってつなぎます。
@@ -33,6 +34,7 @@ internal static partial class ToyosuPromenadeFixtures
         steel.enableInstancing = true;
         var fixtures = new ToyosuMesh();
         var planks = new ToyosuMesh();
+        var benchFrames = new ToyosuMesh();
         var lenses = new ToyosuMesh();
         var halos = new ToyosuMesh();
         var orange = new ToyosuMesh();
@@ -109,12 +111,30 @@ internal static partial class ToyosuPromenadeFixtures
         {
             var site=BenchSites[i];
             var foot=coast[0]+axis*site[0]+inland*site[1];
-            foot.y=Ground(terrain,foot);
-            Bench(foot,axis,inland,fixtures,planks);
+            bool upper=site.Length==3;
+            float sign=upper ? site[2] : 1f,rise=upper ? .41f : .46f;
+            var edge=axis*sign;var back=inland*sign;
+            if(upper)
+            {
+                // 先端の測量模型と豊洲公園側の点群地形が接地元。屋根や枝からは高さを採りません。
+                if(!Physics.Raycast(foot+Up*5.99f,-Up,out var ground,1.15f,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore))
+                    throw new InvalidDataException("上段園路のベンチに接地面がありません。沿岸"+site[0]+"m。");
+                foot.y=ground.point.y;
+                UpperBench(foot,edge,back,benchFrames,planks);
+            }
+            else
+            {
+                foot.y=Ground(terrain,foot);
+                Bench(foot,edge,back,benchFrames,planks);
+            }
             for(int slot=0;slot<2;slot++)
-                ToyosuTerrace.Seat(benchSeats,BenchSeatName(i,slot),BenchSeat(foot,axis,inland,slot),-inland,.46f);
+                ToyosuTerrace.Seat(benchSeats,BenchSeatName(i,slot),BenchSeat(foot,edge,back,slot,rise),-back,rise,true);
         }
-        fixtures.Save(root, "北東護岸の園灯とベンチの脚", steel, true);
+        PicnicTables(root,benchSeats);
+        fixtures.Save(root, "北東護岸の園灯の柱", steel, true);
+        var casting=new Material(steel);
+        casting.SetColor("_Color",new Color(.64f,.66f,.66f));
+        benchFrames.Save(root,"独立ベンチの鋳物脚と肘掛け",ToyosuWorld.Store(casting,"独立ベンチの銀ねず色の鋳物"),true);
         var benchWood=new Material(ToyosuWorld.SurfaceMaterial("段床の長尺板"));
         benchWood.SetColor("_Color",new Color(.53f,.62f,.67f));
         planks.Save(root, "芝法面下のベンチの板", ToyosuWorld.Store(benchWood,"法面下のベンチの濃色板"), true);
@@ -289,19 +309,72 @@ internal static partial class ToyosuPromenadeFixtures
     /// </summary>
     static void Bench(Vector3 foot, Vector3 along, Vector3 right, ToyosuMesh steel, ToyosuMesh wood)
     {
-        foreach (float offset in new[] { -.62f, .62f })
+        foreach(float offset in new[]{-.76f,.76f})
         {
-            var leg = foot + along * offset;
-            steel.Box(leg+Up*.025f,along*.048f,Up*.025f,right*.235f);
-            steel.Tube(leg-right*.175f+Up*.044f,leg-right*.095f+Up*.391f,.028f,8);
-            steel.Tube(leg+right*.178f+Up*.044f,leg+right*.118f+Up*.391f,.028f,8);
-            steel.Box(leg+Up*.388f,along*.046f,Up*.022f,right*.218f);
-            steel.Tube(leg + right * .19f + Up * .36f, leg + right * .26f + Up * .85f, .025f, 8);
+            var center=foot+along*offset;
+            // 横から見える一枚鋳物の脚。接地部を広げ、中央の柱を細くし、座板の下で再び前後に広げます。
+            var footProfile=new[]{new Vector3(.004f,-.234f,.235f),new Vector3(.033f,-.234f,.235f),
+                new Vector3(.057f,-.206f,.194f),new Vector3(.079f,-.055f,.071f),new Vector3(.26f,-.052f,.069f),
+                new Vector3(.327f,-.086f,.091f),new Vector3(.369f,-.190f,.175f),new Vector3(.401f,-.222f,.193f)};
+            var backProfile=new[]{new Vector3(.38f,.116f,.197f),new Vector3(.419f,.157f,.227f),
+                new Vector3(.485f,.187f,.248f),new Vector3(.639f,.217f,.266f),new Vector3(.837f,.244f,.289f)};
+            CastSection(steel,center,along,right,footProfile,.034f);
+            CastSection(steel,center,along,right,backProfile,.034f);
+            foreach(float d in new[]{-.176f,.167f})
+                steel.Tube(center+right*d+Up*.032f,center+right*d+Up*.044f,.014f,8);
+            // 肘の下に指が通る開口を保ち、端の垂直な角を小さな丸みにします。
+            var arm=center-along*(Mathf.Sign(offset)*.025f)+Up*.654f;
+            steel.Box(arm+right*.009f,along*.025f,Up*.018f,right*.171f);
+            steel.Tube(arm-right*.161f,arm-right*.176f-Up*.015f,.020f,8);
+            steel.Tube(arm+right*.166f,center+right*.227f+Up*.592f,.022f,8);
         }
-        for (int i = 0; i < 4; i++)
-            wood.Box(foot + Up * .43f + right * ((i - 1.5f) * .111f), along * .93f, Up * .03f, right * .051f);
-        for (int i = 0; i < 3; i++)
-            wood.Box(foot + right * (.202f + i * .012f) + Up * (.62f + i * .085f), along * .93f, Up * .036f, right * .027f);
+        for(int i=0;i<6;i++)
+            wood.Box(foot+Up*.432f+right*((i-2.5f)*.075f),along*.92f,Up*.028f,right*.033f);
+        for(int i=0;i<4;i++)
+            wood.Box(foot+right*(.195f+i*.012f)+Up*(.553f+i*.080f),along*.92f,
+                (Up+right*.15f)*.035f,(right-Up*.15f)*.024f);
+    }
+
+    /// <summary>
+    /// 15分01秒の上段園路にある背なしベンチを、角形鋼の門形脚と底部の横つなぎ、長い座板で作ります。
+    /// 引数は接地点と長手・背面方向（Vector3）、鋼材と座板（ToyosuMesh）です。返り値はありません（void）。
+    /// </summary>
+    static void UpperBench(Vector3 foot,Vector3 edge,Vector3 back,ToyosuMesh steel,ToyosuMesh wood)
+    {
+        foreach(float s in new[]{-.73f,.73f})
+        {
+            var center=foot+edge*s;
+            foreach(float d in new[]{-.186f,.186f})
+                steel.Box(center+back*d+Up*.181f,edge*.033f,Up*.180f,back*.029f);
+            steel.Box(center+Up*.357f,edge*.037f,Up*.023f,back*.218f);
+            steel.Box(center+Up*.112f,edge*.026f,Up*.023f,back*.188f);
+        }
+        steel.Box(foot+Up*.322f,edge*.73f,Up*.024f,back*.026f);
+        for(int i=0;i<4;i++)
+            wood.Box(foot+Up*.389f+back*((i-1.5f)*.101f),edge*.854f,Up*.021f,back*.046f);
+    }
+
+    /// <summary>
+    /// 高さごとの幅を丸みに沿ってつなぎ、裏側からも見える鋳物の小口まで形成します。
+    /// 引数は金属（ToyosuMesh）、原点と長手・奥行方向（Vector3）、高さ・海側・陸側の断面（Vector3[]）、半厚（float）です。返り値はありません（void）。
+    /// </summary>
+    static void CastSection(ToyosuMesh mesh,Vector3 origin,Vector3 along,Vector3 inland,Vector3[] profile,float half)
+    {
+        Vector3[] previous=null;
+        for(int i=0;i<profile.Length;i++)
+        {
+            var p=profile[i];var a=origin+Up*p.x+inland*p.y;var b=origin+Up*p.x+inland*p.z;
+            var ring=new[]{a-along*half,a+along*half,b+along*half,b-along*half};
+            if(previous!=null)
+            {
+                var normals=new[]{-inland,along,inland,-along};
+                for(int j=0;j<4;j++)
+                    mesh.Quad(previous[j],previous[(j+1)%4],ring[(j+1)%4],ring[j],normals[j]);
+            }
+            if(i==0 || i==profile.Length-1)
+                mesh.Quad(ring[0],ring[1],ring[2],ring[3],i==0 ? -Up : Up);
+            previous=ring;
+        }
     }
 
     /// <summary>
@@ -314,8 +387,8 @@ internal static partial class ToyosuPromenadeFixtures
     /// 二人の腰を90cm離し、正面からの操作と膝先に余裕のある２枚目の板に合わせます。
     /// 引数は接地位置・長手・陸向き（Vector3）、席番号（int）。返り値は座面の世界位置（Vector3）です。
     /// </summary>
-    static Vector3 BenchSeat(Vector3 foot,Vector3 axis,Vector3 inland,int slot) =>
-        foot+axis*(slot==0 ? -.46f : .46f)-inland*.0555f+Up*.46f;
+    static Vector3 BenchSeat(Vector3 foot,Vector3 axis,Vector3 inland,int slot,float rise) =>
+        foot+axis*(slot==0 ? -.46f : .46f)-inland*.0375f+Up*rise;
 
     /// <summary>
     /// 全独立ベンチの２席の間隔・向き・座面位置を歩道の設計位置と照合します。
@@ -333,12 +406,106 @@ internal static partial class ToyosuPromenadeFixtures
             var foot=ToyosuWalkArea.NorthQuay[0]+axis*site[0]+inland*site[1];
             for(int slot=0;slot<2;slot++)
             {
-                var expected=BenchSeat(foot,axis,inland,slot);
-                if(!map.TryGetValue(BenchSeatName(i,slot),out var s) || Vector3.Angle(s.forward,-inland)>.15f ||
+                bool upper=site.Length==3;
+                float sign=upper ? site[2] : 1f;
+                var expected=BenchSeat(foot,axis*sign,inland*sign,slot,upper ? .41f : .46f);
+                if(!map.TryGetValue(BenchSeatName(i,slot),out var s) || Vector3.Angle(s.forward,-inland*sign)>.15f ||
                     Vector3.ProjectOnPlane(s.position-expected,Up).magnitude>.012f)
                     throw new InvalidDataException(BenchSeatName(i,slot)+"が実際の板の位置または向きと一致しません。");
             }
         }
+    }
+
+    internal const string PicnicPrefix="天幕前の卓のベンチ ";
+
+    /// <summary>
+    /// 読み込まれた木製卓のメッシュから、各座板二枚の中央と対面方向を求めます。
+    /// 引数は既存の木製卓（MeshFilter）です。返り値は座板の中心と卓を向く方向（Vector3[] の列）です。
+    /// </summary>
+    static IEnumerable<Vector3[]> PicnicBoards(MeshFilter furniture)
+    {
+        var mesh=furniture.sharedMesh;
+        var points=mesh.vertices;var triangles=mesh.triangles;
+        var strips=new List<Vector3>();
+        // 元模型の座板は長さ1.55m・幅15cm、天板は幅18cmです。水平な上向き三角形だけを選びます。
+        for(int i=0;i<triangles.Length;i+=3)
+        {
+            var a=points[triangles[i]];var b=points[triangles[i+1]];var c=points[triangles[i+2]];
+            var area=Vector3.Cross(b-a,c-a);
+            if(Mathf.Abs(area.y-.2325f)<.008f && Mathf.Abs(area.x)+Mathf.Abs(area.z)<.0005f)
+                strips.Add(furniture.transform.TransformPoint((a+b+c)/3f));
+        }
+        if(strips.Count!=29*8)throw new InvalidDataException("測量模型にある木製卓29基の座板を特定できません。");
+        for(int i=0;i<strips.Count;i+=8)
+        {
+            var a=(strips[i]+strips[i+1]+strips[i+2]+strips[i+3])*.25f;
+            var b=(strips[i+4]+strips[i+5]+strips[i+6]+strips[i+7])*.25f;
+            var facing=Vector3.ProjectOnPlane(b-a,Up).normalized;
+            yield return new[]{a,facing};
+            yield return new[]{b,-facing};
+        }
+    }
+
+    /// <summary>
+    /// 元から描画されている卓の両側に二人ずつ配置し、離席時は天板の外側に立たせます。
+    /// 引数は園内の親・着席部品の親（Transform）です。返り値はありません（void）。
+    /// </summary>
+    static void PicnicTables(Transform root,Transform seats)
+    {
+        var furniture=root.GetComponentsInChildren<MeshFilter>().Single(m=>m.name=="木製ベンチと卓");
+        if(!furniture.TryGetComponent<MeshCollider>(out var collider))collider=furniture.gameObject.AddComponent<MeshCollider>();
+        collider.sharedMesh=furniture.sharedMesh;
+        Physics.SyncTransforms();
+        var frames=new List<Vector3>();
+        int bank=0;
+        foreach(var board in PicnicBoards(furniture))
+        {
+            var right=Vector3.Cross(Up,board[1]);
+            if(bank%2==0)
+            {
+                var center=board[0]+board[1]*.81f;
+                if(ToyosuPicnicCanopies.InOpenRow(center))frames.Add(center);
+            }
+            for(int slot=0;slot<2;slot++)
+            {
+                var point=board[0]+board[1]*.065f+right*(slot==0 ? -.395f : .395f);
+                var exit=point-board[1]*.67f;
+                if(!Physics.Raycast(exit+Up*.23f,-Up,out var floor,2f,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore))
+                    throw new InvalidDataException("天幕前の卓の外側に離席できる地面がありません。");
+                ToyosuTerrace.Seat(seats,PicnicPrefix+(bank+1).ToString("00")+"・"+(slot+1)+"番",
+                    point,board[1],point.y-floor.point.y,true,true);
+            }
+            bank++;
+        }
+        ToyosuPicnicCanopies.Build(root,frames);
+    }
+
+    /// <summary>
+    /// 既存の測量模型の座板に対し、全卓の着席位置と卓を向く姿勢を確認します。
+    /// 引数は保存したシーンの卓の全着席位置（Transform[]）。返り値はありません（void）。
+    /// </summary>
+    internal static void VerifyPicnicTables(Transform[] seats)
+    {
+        var furniture=Object.FindObjectsOfType<MeshFilter>().Single(m=>m.name=="木製ベンチと卓");
+        int index=0;var frames=new List<Vector3>();
+        foreach(var board in PicnicBoards(furniture))
+        {
+            var right=Vector3.Cross(Up,board[1]);
+            for(int slot=0;slot<2;slot++)
+            {
+                var aim=board[0]+board[1]*.065f+right*(slot==0 ? -.395f : .395f);
+                if(!seats.Any(s=>Vector3.Distance(s.position,aim)<.01f && Vector3.Angle(s.forward,board[1])<.1f))
+                    throw new InvalidDataException("上段の既存卓で、座板と一致しない着席位置があります。");
+                if(index%4==0)
+                {
+                    var center=board[0]+board[1]*.81f;
+                    if(ToyosuPicnicCanopies.InOpenRow(center))frames.Add(center);
+                }
+                index++;
+            }
+        }
+        ToyosuPicnicCanopies.Verify(frames);
+        if(seats.Length!=index)throw new InvalidDataException("上段の卓に余分な着席位置があります。");
     }
 
     /// <summary>

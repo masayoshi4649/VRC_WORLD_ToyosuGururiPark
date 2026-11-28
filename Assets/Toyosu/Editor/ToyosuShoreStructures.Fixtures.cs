@@ -100,31 +100,53 @@ internal static partial class ToyosuShoreStructures
     // ----------------------------------------
 
     /// <summary>
-    /// 豊洲大橋北側で護岸と平行に下る短い階段、橋台の擁壁、長坂に沿う花壇の小口を作ります。
+    /// 豊洲大橋の北の植込みで、映像20分57秒に見える斜めの天端と水平目地を持つコンクリートの衝立を作ります。
     /// 引数は豊洲大橋側の部材（Parts）です。返り値はありません（void）。
     /// </summary>
     static void BridgeApproach(Parts parts)
     {
-        float lowS=BridgeSteps[0],highS=BridgeSteps[1],sea=BridgeSteps[2],land=BridgeSteps[3];
-        float low=BridgeSteps[4],high=BridgeSteps[5];
-        Slab(parts.Stone,highS-3.7f,highS,sea,14.64f,sea,14.64f,high,high);
-        Wall(parts.Concrete,Point(highS-3.7f,sea,high),Point(highS,sea,high),-Inland);
-        Wall(parts.Concrete,Point(highS-3.7f,sea,high),Point(highS-3.7f,14.64f,high),-Along);
-        Slab(parts.Stone,lowS,lowS+2.8f,sea-.38f,land,sea-.38f,land,low,low);
-        const int steps=20;
-        for(int i=0;i<steps;i++)
+        float at=BridgeScreen[0],half=BridgeScreen[1]*.5f,sea=BridgeScreen[2],land=BridgeScreen[3];
+        float low=BridgeScreen[4],high=BridgeScreen[5];
+        float tip=low+.22f,knee=land-.80f;
+        Vector3[] outline={Point(at,sea,low-.10f),Point(at,land,low-.10f),
+            Point(at,land,high),Point(at,knee,high),Point(at,sea,tip)};
+        for(int side=-1;side<=1;side+=2)
         {
-            float a=Mathf.Lerp(lowS,highS,(float)i/steps),b=Mathf.Lerp(lowS,highS,(i+1f)/steps);
-            float from=Mathf.Lerp(low,high,(float)i/steps),to=Mathf.Lerp(low,high,(i+1f)/steps);
-            Slab(parts.Stone,a,b,sea,land,sea,land,to,to);
-            parts.Concrete.Quad(Point(a,sea,from-.12f),Point(a,land,from-.12f),Point(a,land,to),Point(a,sea,to),Along);
-            Wall(parts.Concrete,Point(a,sea,to),Point(b,sea,to),-Inland);
+            var offset=Along*(side*half);
+            parts.Concrete.Quad(outline[0]+offset,outline[1]+offset,outline[2]+offset,outline[3]+offset,Along*side);
+            parts.Concrete.Quad(outline[0]+offset,outline[3]+offset,outline[4]+offset,outline[4]+offset,Along*side);
+            for(float y=low+.39f;y<high-.09f;y+=.62f)
+            {
+                float from=Mathf.Lerp(sea,knee,Mathf.InverseLerp(tip,high,y))+.016f;
+                parts.Joint.Box(Point(at+side*(half+.002f),(from+land)*.5f,y),
+                    Along*.003f,Up*.008f,Inland*((land-from)*.5f));
+            }
         }
-        Handrail(parts,Point(lowS+.22f,sea+.14f,low),Point(highS-.28f,sea+.14f,high));
-        Handrail(parts,Point(lowS+.22f,land-.17f,low),Point(highS-.28f,land-.17f,high));
+        for(int i=1;i<outline.Length;i++)
+        {
+            var a=outline[i];var b=outline[(i+1)%outline.Length];
+            parts.Concrete.Quad(a-Along*half,a+Along*half,b+Along*half,b-Along*half,
+                Vector3.Cross(b-a,Along));
+        }
+        // 衝立の脇は低い植込みとその縁石で終わり、奥の高い園路へは橋北の長坂から上がります。
+        foreach(var span in new[]{new Vector2(819.1f,at-half-.10f),new Vector2(at+half+.10f,837.5f)})
+        {
+            float a=span.x,b=span.y;
+            Slab(parts.Concrete,a,b,sea+.13f,sea+.34f,sea+.13f,sea+.34f,low+.16f,low+.16f);
+            Wall(parts.Concrete,Point(a,sea+.13f,low+.16f),Point(b,sea+.13f,low+.16f),-Inland);
+            Slab(parts.Earth,a,b,sea+.34f,land,sea+.34f,land,low+.11f,low+.11f);
+            // 斜めの目線から地山が透けないよう、橋寄り・坂寄りの小口まで笠石を回します。
+            foreach(int end in new[]{-1,1})
+            {
+                float s=end<0 ? a : b,t=s-end*.16f;
+                Slab(parts.Concrete,Mathf.Min(s,t),Mathf.Max(s,t),sea+.13f,land,sea+.13f,land,low+.16f,low+.16f);
+                Wall(parts.Concrete,Point(s,sea+.13f,low+.16f),Point(s,land,low+.16f),Along*end);
+            }
+            Bush(parts,Point(a+.30f,sea+1.08f,low+.10f),Point(b-.30f,sea+1.08f,low+.10f),.59f,.80f);
+        }
 
         // ----------------------------------------
-        // 地形格子の段差より手前に壁面を立て、上端の笠石を天端まで連続させます。
+        const float highS=818.5f;
         float back=14.14f;
         Wall(parts.Concrete,Point(highS,back,high),Point(915.60f,back,high),-Inland);
         Slab(parts.Concrete,highS,915.60f,back,14.58f,back,14.58f,high,high);
@@ -152,26 +174,30 @@ internal static partial class ToyosuShoreStructures
     {
         float begin=k[0],end=k[1],front=k[2],baseH=k[3],high=k[4],mid=(begin+end)*.5f;
         float top=baseH+Rows*SeatRise,rear=front+Rows*SeatPitch;
+        bool aisle=index==1;
         // 地山を一段下げた範囲では、第一蹴上げの手前まで水平な踏み出しを続けます。
         Slab(parts.Stone,begin,end,front-1.6f,front,front-1.6f,front,baseH,baseH);
-        Slab(parts.Stone,mid-Aisle,mid+Aisle,front+7.3f,front+8.23f,
+        if(aisle)Slab(parts.Stone,mid-Aisle,mid+Aisle,front+7.3f,front+8.23f,
             front+7.3f,front+8.23f,high,high);
-        for(int side=0;side<2;side++)
+        int sections=aisle ? 2 : 1;
+        for(int section=0;section<sections;section++)
         {
-            float a=side==0 ? begin : mid+Aisle;
-            float b=side==0 ? mid-Aisle : end;
+            float a=section==0 ? begin : mid+Aisle;
+            float b=aisle && section==0 ? mid-Aisle : end;
             for(int row=0;row<Rows;row++)
             {
                 float d=front+row*SeatPitch,y=baseH+(row+1)*SeatRise;
-                RaisedStep(parts.Deck,parts.Riser,a,b,d,d+SeatPitch,y-SeatRise,y);
+                if(aisle)RaisedStep(parts.Deck,parts.Riser,a,b,d,d+SeatPitch,y-SeatRise,y);
+                else SupportedSeat(parts,a,b,d,y);
                 // 板の反りが見える段鼻の細い面。継ぎ目は段ごとに半ピッチずらします。
                 Slab(parts.Riser,a,b,d,d+.026f,d,d+.026f,y+.003f,y+.003f);
                 for(float s=a+1.65f+(row%2)*.83f;s<b-.04f;s+=2.8f)
                     Slab(parts.Joint,s,s+.013f,d+.03f,d+SeatPitch,d+.03f,d+SeatPitch,y+.0035f,y+.0035f);
-                for(int seat=0;seat<3;seat++)
+                for(int j=0;j<6/sections;j++)
                 {
-                    var point=SeatPosition(k,row,side,seat);
-                    ToyosuTerrace.Seat(seats,ChairName(index,row,side,seat),point,-Inland,SeatRise);
+                    int slot=section*3+j;
+                    var point=SeatPosition(k,index,row,slot);
+                    ToyosuTerrace.Seat(seats,ChairName(index,row,slot/3,slot%3),point,-Inland,SeatRise);
                 }
             }
             // 木の天端から上の遊歩道まで、両側の壁で地山を閉じます。
@@ -181,7 +207,8 @@ internal static partial class ToyosuShoreStructures
             Wall(parts.Concrete,Point(b,rear,high),Point(b,front+7.3f,high),Along);
             Handrail(parts,Point(a+.12f,rear+.16f,high),Point(b-.12f,rear+.16f,high));
         }
-        // 昇降する場所は蹴上げを細かく分け、身体が一歩で次の足場に乗る高さにします。
+        if(!aisle)return;
+        // 晴海大橋で昇降する場所は蹴上げを細かく分け、身体が一歩で次の足場に乗る高さにします。
         const int steps=20;
         for(int i=0;i<steps;i++)
         {
@@ -198,6 +225,33 @@ internal static partial class ToyosuShoreStructures
     }
 
     /// <summary>
+    /// 豊洲大橋で20分54秒に見える、手前に張り出す腰掛板とその下の短いコンクリート脚を組みます。
+    /// 引数は区画（Parts）、沿岸の始点・終点、段鼻の奥行、座面標高（float）です。返り値はありません（void）。
+    /// </summary>
+    static void SupportedSeat(Parts parts,float a,float b,float d,float y)
+    {
+        const float recess=.40f,thickness=.085f;
+        float floor=y-SeatRise,under=y-thickness;
+        Slab(parts.Deck,a,b,d,d+SeatPitch,d,d+SeatPitch,y,y);
+        parts.Riser.Quad(Point(a,d,y),Point(b,d,y),Point(b,d,under),Point(a,d,under),-Inland);
+        parts.Riser.Quad(Point(a,d,under),Point(b,d,under),Point(b,d+recess,under),Point(a,d+recess,under),-Up);
+        Wall(parts.Riser,Point(a,d+recess,under),Point(b,d+recess,under),-Inland,floor-.02f);
+        Slab(parts.Stone,a,b,d,d+recess,d,d+recess,floor,floor);
+        foreach(float s in new[]{a,b})
+        {
+            Vector3 outward=s==a ? -Along : Along;
+            Wall(parts.Riser,Point(s,d,y),Point(s,d+recess,y),outward,under);
+            Wall(parts.Riser,Point(s,d+recess,y),Point(s,d+SeatPitch,y),outward);
+        }
+        int bays=Mathf.CeilToInt((b-a)/2.5f);
+        for(int i=0;i<bays;i++)
+        {
+            float s=Mathf.Lerp(a,b,(i+.5f)/bays);
+            parts.Concrete.Box(Point(s,d+.236f,(floor+under)*.5f),Along*.115f,Up*((under-floor)*.5f),Inland*.14f);
+        }
+    }
+
+    /// <summary>
     /// 橋・段・区間・席（int、いずれもゼロ始まり）から家具の識別名を作ります。
     /// 返り値は一意の名前（string）です。
     /// </summary>
@@ -206,13 +260,14 @@ internal static partial class ToyosuShoreStructures
 
     /// <summary>
     /// 橋下の木段に対して操作判定と腰の原点を配置する位置を求めます。
-    /// 引数は断面（float[]）、段・区間・席（int）です。返り値は座る位置（Vector3）です。
+    /// 引数は断面（float[]）、橋・段・席（int）です。返り値は座る位置（Vector3）です。
     /// </summary>
-    static Vector3 SeatPosition(float[] k,int row,int side,int seat)
+    static Vector3 SeatPosition(float[] k,int bridge,int row,int slot)
     {
         float mid=(k[0]+k[1])*.5f;
-        float a=side==0 ? k[0] : mid+Aisle,b=side==0 ? mid-Aisle : k[1];
-        return Point(Mathf.Lerp(a,b,(seat+.5f)/3f),k[2]+row*SeatPitch+.16f,k[3]+(row+1)*SeatRise);
+        float a=slot<3 ? k[0] : mid+Aisle,b=slot<3 ? mid-Aisle : k[1];
+        float s=bridge==0 ? Mathf.Lerp(k[0],k[1],(slot+.5f)/6f) : Mathf.Lerp(a,b,(slot%3+.5f)/3f);
+        return Point(s,k[2]+row*SeatPitch+.16f,k[3]+(row+1)*SeatRise);
     }
 
     /// <summary>
@@ -226,7 +281,7 @@ internal static partial class ToyosuShoreStructures
         for(int i=0;i<Stands.Length;i++) for(int row=0;row<Rows;row++) for(int side=0;side<2;side++) for(int j=0;j<3;j++)
         {
             string label=ChairName(i,row,side,j);
-            if(!actual.TryGetValue(label,out var s) || (s.position-SeatPosition(Stands[i],row,side,j)).magnitude>.015f
+            if(!actual.TryGetValue(label,out var s) || (s.position-SeatPosition(Stands[i],i,row,side*3+j)).magnitude>.015f
                 || Vector3.Angle(s.forward,-Inland)>.2f) throw new InvalidDataException(label+"の座面または向きが一致しません。");
         }
     }

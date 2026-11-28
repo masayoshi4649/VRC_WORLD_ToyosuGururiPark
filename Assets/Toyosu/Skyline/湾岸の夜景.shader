@@ -7,6 +7,7 @@ Shader "豊洲/湾岸の夜景"
         _MarketShore ("市場正面の国土地理院空中写真", 2D) = "gray" {}
         _ParkGround ("北東護岸の実測範囲", 2D) = "black" {}
         _DockGround ("旧造船所の実測地表", 2D) = "black" {}
+        _BridgePhoto ("晴海大橋と高架の外装写真", 2D) = "white" {}
     }
     SubShader
     {
@@ -22,7 +23,7 @@ Shader "豊洲/湾岸の夜景"
             #include "UnityCG.cginc"
             #include "../Shaders/園路から見る遠景.cginc"
             sampler2D _MainTex, _PhotoCoverage, _MarketShore, _ParkGround;
-            sampler2D _DockGround;
+            sampler2D _DockGround, _BridgePhoto;
             struct Input
             {
                 float4 vertex : POSITION;
@@ -119,6 +120,18 @@ Shader "豊洲/湾岸の夜景"
                     half3 steel = lerp(deck,half3(.48,.71,.69),cable);
                     steel = lerp(steel,half3(.98,.91,.78),towers);
                     c = NightColor(steel * (.85+.15*abs(n.z)));
+                }
+                else if (kind > 12.5 && kind < 14.5)
+                {
+                    half3 photo = tex2D(_BridgePhoto,i.uv).rgb;
+                    #ifndef UNITY_COLORSPACE_GAMMA
+                    photo = LinearToGammaSpace(photo);
+                    #endif
+                    // 写真に残る防音板・橋脚の目地を保ち、園路を向く側面では道路灯の反射を加える。
+                    float side = 1.0 - abs(n.y);
+                    // 走行映像4分12秒。下段の鋼桁は淡青色、中央の高速道路の遮音板は白灰色に見える。
+                    half3 paint = kind > 13.5 ? half3(.83,.98,1.13) : half3(1.02,1.,.98);
+                    c = NightColor(photo*(.46 + .29*side)*paint + half3(.066,.080,.099));
                 }
                 else if (kind < 15.5)
                 {

@@ -3,34 +3,35 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using Newtonsoft.Json.Linq;
+using UdonSharp;
+using UdonSharp.Compiler;
 using UdonSharpEditor;
 using UnityEditor;
 using UnityEngine;
 using UnityEngine.UI;
-using VRC.SDK3.Components;
-using VRC.Udon;
 
-/// <summary>豊洲公園から有明方面を向いたとき、遊歩道の左手に六つの水辺案内所を設けます。</summary>
+/// <summary>呼び出した人の前にだけ表示する、水辺の実測区画・人数・現在地の案内図を作ります。</summary>
 internal static class ToyosuParkGuideBuilder
 {
-    internal const string RootName = "海沿いの水辺案内所";
+    internal const string RootName = "個人用の水辺案内図";
     internal const string DataPath = "Survey/水辺案内図.json";
     const string Directory = "Assets/Toyosu/園内案内/";
-    const float Width = 1024f, Height = 562f, PhysicalWidth = 2.04f;
-    static readonly Color32 Ink = new Color32(30, 59, 61, 255), Sea = new Color32(33, 84, 82, 255),
-        Paper = new Color32(247, 246, 233, 255), Muted = new Color32(70, 96, 90, 255),
-        Border = new Color32(186, 202, 185, 255), Selected = new Color32(212, 228, 210, 255),
-        Brass = new Color32(223, 185, 112, 255);
-    static readonly string[] TravelEvents = { "GoToyosuPark", "GoHarumiBridge", "GoToyosuBridge", "GoMarket", "GoTerrace", "GoFujimi" };
+    internal const float Width = 1024f, Height = 562f, PhysicalWidth = 1.12f;
 
     /// <summary>
-    /// 地図の東・北距を平面ベクトルに変換します。
-    /// 引数 p（JToken）は座標対です。返り値（Vector2）は東・北の順のメートルです。
+    /// 数値二つの図面座標を読み込みます。
+    /// 引数 p（JToken）は数値の組。返り値（Vector2）は入力順の座標です。
     /// </summary>
     static Vector2 Pair(JToken p) => new Vector2((float)p[0], (float)p[1]);
 
     /// <summary>
-    /// 下段遊歩道の表示・物理床のうち案内所の位置を支持する面を選びます。
+    /// 図面の東・北距をUnityの地表位置に直します。
+    /// 引数 p（JToken）は水平座標。返り値（Vector3）は高さゼロの平面位置です。
+    /// </summary>
+    static Vector3 World(JToken p) => new Vector3((float)p[0], 0, (float)p[1]);
+
+    /// <summary>
+    /// 下段遊歩道の表示・物理床のうち各区画の着地点を支持する面を選びます。
     /// 引数 p（Vector3）は水平位置です。返り値（Vector3）は実際の路面です。
     /// </summary>
     internal static Vector3 Road(Vector3 p)
@@ -45,240 +46,239 @@ internal static class ToyosuParkGuideBuilder
                 label == "赤枠内の歩行面";
             if (ground && hit.normal.y >= .80f) return hit.point;
         }
-        throw new InvalidDataException("案内所を支持する下段遊歩道がありません。" + p);
+        throw new InvalidDataException("転移先を支持する下段遊歩道がありません。" + p);
     }
 
     // ----------------------------------------
 
     /// <summary>
-    /// 実測外周と図面を接続し、各地点に操作面・集計表示・安全な到着点を作ります。
-    /// 引数 world（Transform）は地形生成済みの園内原点です。返り値はありません（void）。
+    /// 新規取得した環境や旧版のキャッシュでも、シーンから参照する地図とテントの実行用プログラムを保存します。
+    /// 引数はありません。返り値はありません（void）。
+    /// </summary>
+    internal static void PreparePrograms()
+    {
+        UdonSharpCompilerV1.CompileSync();
+        foreach (Type type in new[]{typeof(ToyosuParkGuide),typeof(ToyosuGuideMapArea),typeof(ToyosuGuidePairWitness),typeof(ToyosuTentRooms)})
+        {
+            UdonSharpProgramAsset source = UdonSharpEditorUtility.GetUdonSharpProgramAsset(type);
+            var binary = source ? source.GetSerializedUdonProgramAsset() : null;
+            if (!binary || binary.RetrieveProgram()==null) throw new InvalidDataException("実行用プログラムを準備できません。"+type.Name);
+            EditorUtility.SetDirty(binary);
+            AssetDatabase.SaveAssetIfDirty(binary);
+            AssetDatabase.SaveAssetIfDirty(source);
+        }
+    }
+
+    /// <summary>
+    /// 園内一枚の地図で、各区画の歩行境界・入力面・人数と安全な移動先を結びます。
+    /// 引数 world（Transform）は地形・テント設備のあるシーンの地理原点。返り値はありません（void）。
     /// </summary>
     internal static void Build(Transform world)
     {
+        PreparePrograms();
         JObject data = JObject.Parse(File.ReadAllText(DataPath));
-        var sites = (JArray)data["案内所"];
-        if (sites.Count != TravelEvents.Length) throw new InvalidDataException("図面と転移先数が違います。");
+        var panels = (JArray)data["図"];
+        var zones = (JArray)data["区画"];
+        var tentRooms = world.GetComponentInChildren<ToyosuTentRooms>(true);
+        if (!tentRooms || tentRooms.rooms.Length != 2 || panels.Count != 1 || zones.Count <= tentRooms.rooms.Length)
+            throw new InvalidDataException("案内図の区画またはテント設備が用意できていません。");
         Font font = AssetDatabase.LoadAssetAtPath<Font>("Assets/Toyosu/操作盤/操作盤用ゴシック.ttf");
         var chart = AssetDatabase.LoadAssetAtPath<Texture2D>(Directory + "護岸と集計区画.png");
         var dot = AssetDatabase.LoadAssetAtPath<Texture2D>(Directory + "現在地.png");
-        if (!font || !chart || !dot) throw new FileNotFoundException("案内図、現在地印、または案内用書体を確認してください。");
+        if (!font || !chart || !dot) throw new FileNotFoundException("案内図、現在地印、または案内用書体がありません。");
         var root = new GameObject(RootName);
         root.transform.SetParent(world, false);
         var guide = root.AddUdonSharpComponent<ToyosuParkGuide>();
-        guide.mapRight = Pair(data["横軸"]);
-        guide.mapUp = Pair(data["縦軸"]);
-        guide.mapScale = (float)data["縮尺"];
-        guide.mapLeft = (float)data["左端"];
-        guide.mapTop = (float)data["上端"];
-        int count = sites.Count;
-        guide.landings = new Transform[count];
-        guide.markers = new RectTransform[count];
-        guide.boardFaces = new Canvas[count];
-        guide.floatingSigns = new Transform[count];
-        guide.floatingCounts = new Text[count];
-        guide.boardCounts = new Text[count * count];
-        guide.mapCounts = new Text[count * count];
-        guide.bounds = new Vector4[count];
-        guide.polygonEnds = new int[count];
-        var points = new List<Vector2>();
-        Transform prototype = null;
+        guide.tentRooms = tentRooms;
+        guide.tentEntrances = tentRooms.lockExits;
+        guide.landings = new Transform[zones.Count];
+        guide.mapCounts = new Text[zones.Count];
+        guide.mapAreas = new ToyosuGuideMapArea[zones.Count];
+        JToken panel = panels[0], rect = panel["矩形"];
+        Vector2 x = Pair(panel["横軸"]), y = Pair(panel["縦軸"]);
+        guide.mapAxes = new Vector4(x.x,x.y,y.x,y.y);
+        guide.mapView = new Vector4((float)panel["左端"],(float)panel["上端"],(float)panel["縮尺"],0);
+        guide.mapRect = new Vector4((float)rect[0],(float)rect[1],(float)rect[2],(float)rect[3]);
+
+        // ----------------------------------------
         Physics.SyncTransforms();
-        for (int i = 0; i < count; i++)
+        int outdoor = zones.Count - tentRooms.rooms.Length;
+        guide.bounds = new Vector4[outdoor];
+        guide.polygonEnds = new int[outdoor];
+        var points = new List<Vector2>();
+        var surfaces = new Mesh[zones.Count];
+        for (int i = 0; i < zones.Count; i++)
         {
-            var region = sites[i]["枠"].Select(Pair).ToArray();
-            points.AddRange(region);
-            guide.polygonEnds[i] = points.Count;
-            guide.bounds[i] = new Vector4(region.Min(p => p.x), region.Min(p => p.y), region.Max(p => p.x), region.Max(p => p.y));
-            Vector2 pos = Pair(sites[i]["案内板"]), rightBank = Pair(sites[i]["陸側"]);
-            Vector3 inward = new Vector3(rightBank.x, 0, rightBank.y).normalized;
-            Vector3 foot = Road(new Vector3(pos.x, 0, pos.y));
-            var anchor = new GameObject("水辺案内所・" + (string)sites[i]["名称"]).transform;
-            anchor.SetParent(root.transform, false);
-            anchor.SetPositionAndRotation(foot, Quaternion.LookRotation(inward));
-            var landing = new GameObject("園路の到着点").transform;
-            landing.SetParent(anchor, false);
-            landing.position = Road(foot - inward * 1.85f) + Vector3.up * .055f;
+            JToken zone = zones[i];
+            Vector3 target = World(zone["到着点"]);
+            Vector3 inward = World(zone["陸側"]).normalized;
+            if (i < outdoor)
+            {
+                Vector2[] ring = zone["枠"].Select(Pair).ToArray();
+                points.AddRange(ring);
+                guide.polygonEnds[i] = points.Count;
+                guide.bounds[i] = new Vector4(ring.Min(p=>p.x),ring.Min(p=>p.y),ring.Max(p=>p.x),ring.Max(p=>p.y));
+                target = Road(target) + Vector3.up * .055f;
+            }
+            else
+            {
+                var room = ToyosuTentRoom.Get(i - outdoor);
+                target.y = room.Root.position.y + .05f;
+            }
+            var landing = new GameObject("区画の到着点 " + (i+1).ToString("00")).transform;
+            landing.SetParent(root.transform, false);
+            landing.SetPositionAndRotation(target, Quaternion.LookRotation(inward));
             guide.landings[i] = landing;
-            if (!prototype) prototype = Stand(anchor);
-            else UnityEngine.Object.Instantiate(prototype, anchor, false);
-            Sign(anchor, font, chart, dot, data, sites, i, guide);
+            surfaces[i] = TouchMesh(zone["押下面"], i);
         }
         guide.polygonPoints = points.ToArray();
+        var board = new GameObject("呼び出した地図").transform;
+        board.SetParent(root.transform,false);
+        guide.boardRoot = board;
+        Sign(board, font, chart, dot, zones, surfaces, guide);
+        CreateHint(root.transform,font,guide);
+        board.gameObject.SetActive(false);
         UdonSharpEditorUtility.CopyProxyToUdon(guide);
     }
 
     /// <summary>
-    /// 鋼製の両脚・枠・足元の固定金具を、全案内所に共用できる現寸の部材にまとめます。
-    /// 引数 anchor（Transform）は地面の設置点です。返り値（Transform）は組み立てた案内板の筐体です。
+    /// 三角形分割した図の形状から、隣の区画やテントの穴を押したときに反応しない入力面を作ります。
+    /// 引数 faces（JToken）は左上基準の三角形列、zone（int）は区画番号。返り値（Mesh）は個人地図の実寸の操作面です。
     /// </summary>
-    static Transform Stand(Transform anchor)
+    static Mesh TouchMesh(JToken faces, int zone)
     {
-        var kit = new GameObject("案内板の架台").transform;
-        kit.SetParent(anchor, false);
-        var steel = new Material(Shader.Find("Standard")) { color = new Color(.11f, .19f, .19f) };
-        steel.SetFloat("_Metallic", .45f);
-        steel.SetFloat("_Glossiness", .36f);
-        steel.EnableKeyword("_EMISSION");
-        steel.SetColor("_EmissionColor", new Color(.012f, .022f, .021f));
-        var mesh = new ToyosuMesh();
-        mesh.Box(Vector3.up * 1.32f, Vector3.right * 1.045f, Vector3.up * .584f, Vector3.forward * .049f);
-        foreach (int side in new[] { -1, 1 })
+        var vertices = new List<Vector3>();
+        var indices = new List<int>();
+        foreach (var face in faces)
         {
-            Vector3 basePoint = Vector3.right * side * .76f;
-            mesh.Box(basePoint + Vector3.forward * .038f + Vector3.up * .40f,
-                Vector3.right * .045f, Vector3.up * .43f, Vector3.forward * .052f);
-            mesh.Box(basePoint + Vector3.up * .018f, Vector3.right * .095f, Vector3.up * .021f, Vector3.forward * .086f);
+            var triangle = face["点"].Select(Pair).ToArray();
+            if (triangle.Length != 3) throw new InvalidDataException("案内図の操作面を三角形に分けてください。");
+            int a = vertices.Count;
+            foreach (var p in triangle)
+                vertices.Add(new Vector3(p.x - Width*.5f, Height*.5f - p.y, 0) * (PhysicalWidth/Width));
+            Vector3 normal = Vector3.Cross(vertices[a+1]-vertices[a], vertices[a+2]-vertices[a]);
+            if (Mathf.Abs(normal.z) < 1e-10f) continue;
+            indices.Add(a);
+            indices.Add(normal.z < 0 ? a+1 : a+2);
+            indices.Add(normal.z < 0 ? a+2 : a+1);
         }
-        mesh.Save(kit, "水辺案内板の脚と鋼枠", ToyosuWorld.Store(steel, "水辺案内板の青緑の鋼枠"), true);
-        return kit;
+        var mesh = new Mesh();
+        mesh.SetVertices(vertices);
+        mesh.SetTriangles(indices,0);
+        mesh.RecalculateBounds();
+        return ToyosuWorld.Store(mesh, "案内図で押せる区画" + (zone+1).ToString("00"));
     }
 
     // ----------------------------------------
 
     /// <summary>
-    /// 実寸に対して一定の解像度を持つ案内用キャンバスを用意します。
-    /// 引数 parent（Transform）、name（string）、size（Vector2）、position（Vector3）、width（float）、operable（bool）は親・名前・画素寸法・原点・実幅・操作の有無です。
-    /// 返り値（RectTransform）は描画面です。
+    /// 園路、テントと人数表示に重なる入力面を、VRのコントローラーとデスクトップの照準に公開します。
+    /// 引数 anchor（Transform）は設置点、font（Font）は数字の書体、chart・dot（Texture2D）は地図・現在地印、
+    /// zones（JArray）は図面、surfaces（Mesh[]）は入力面、guide（ToyosuParkGuide）は集計装置です。返り値はありません。
     /// </summary>
-    static RectTransform CanvasAt(Transform parent, string name, Vector2 size, Vector3 position, float width, bool operable)
+    static void Sign(Transform anchor, Font font, Texture2D chart, Texture2D dot, JArray zones, Mesh[] surfaces,
+        ToyosuParkGuide guide)
     {
-        var go = new GameObject(name, typeof(RectTransform), typeof(Canvas));
-        var rect = (RectTransform)go.transform;
-        rect.SetParent(parent, false);
-        rect.localPosition = position;
-        rect.sizeDelta = size;
-        rect.localScale = Vector3.one * (width / size.x);
-        go.GetComponent<Canvas>().renderMode = RenderMode.WorldSpace;
-        go.AddComponent<CanvasScaler>().dynamicPixelsPerUnit = 2f;
-        if (operable)
+        var faceObject = new GameObject("実測案内図",typeof(RectTransform),typeof(Canvas));
+        var face = (RectTransform)faceObject.transform;
+        face.SetParent(anchor,false);
+        face.localPosition = Vector3.zero;
+        face.sizeDelta = new Vector2(Width,Height);
+        face.localScale = Vector3.one * (PhysicalWidth/Width);
+        var canvas = faceObject.GetComponent<Canvas>();
+        canvas.renderMode = RenderMode.WorldSpace;
+        faceObject.AddComponent<CanvasScaler>().dynamicPixelsPerUnit = 2;
+        guide.boardFace = canvas;
+        var map = ToyosuShowPanel.Area(face,"地図",0,0,Width,Height);
+        var drawing = map.gameObject.AddComponent<RawImage>();
+        drawing.texture = chart;
+        drawing.raycastTarget = false;
+        for (int i = 0; i < zones.Count; i++)
         {
-            go.AddComponent<GraphicRaycaster>();
-            go.AddComponent<VRCUiShape>();
-            var hit = go.GetComponent<BoxCollider>();
-            if (!hit) hit = go.AddComponent<BoxCollider>();
-            hit.isTrigger = true;
-            hit.size = new Vector3(size.x, size.y, 1);
-            hit.center = Vector3.forward * .5f;
+            Vector2 center = Pair(zones[i]["人数位置"]);
+            var number = ToyosuShowPanel.Label(map,font,"0人",center.x-31f,center.y-16f,62,32,24,new Color32(10,31,35,255));
+            number.alignment = TextAnchor.MiddleCenter;
+            number.fontStyle = FontStyle.Bold;
+            number.horizontalOverflow = HorizontalWrapMode.Overflow;
+            var surround = number.gameObject.AddComponent<Outline>();
+            surround.effectColor = new Color(1f,.99f,.93f,.90f);
+            surround.effectDistance = new Vector2(1.3f,-1.3f);
+            guide.mapCounts[i] = number;
+            var patch = new GameObject("地図上の区画 " + (i+1).ToString("00"));
+            patch.transform.SetParent(anchor,false);
+            patch.transform.localPosition = Vector3.zero;
+            patch.layer = LayerMask.NameToLayer("Walkthrough");
+            patch.AddComponent<MeshCollider>().sharedMesh = surfaces[i];
+            var area = patch.AddUdonSharpComponent<ToyosuGuideMapArea>();
+            area.guide = guide;
+            area.area = i;
+            UdonSharpEditorUtility.CopyProxyToUdon(area);
+            var udon = UdonSharpEditorUtility.GetBackingUdonBehaviour(area);
+            udon.interactText = "移動";
+            udon.proximity = 2.5f;
+            guide.mapAreas[i] = area;
         }
-        return rect;
-    }
-
-    /// <summary>
-    /// 枠色、文字と現在地印を共通化し、対象区画だけ見分けられる案内面にします。
-    /// 引数 anchor（Transform）、font（Font）、chart・dot（Texture2D）、data（JObject）、sites（JArray）、index（int）、guide（ToyosuParkGuide）は設置点・書体・図・現在地印・作図設定・区画・地点番号・運転装置です。
-    /// 返り値はありません（void）。
-    /// </summary>
-    static void Sign(Transform anchor, Font font, Texture2D chart, Texture2D dot, JObject data, JArray sites,
-        int index, ToyosuParkGuide guide)
-    {
-        var face = CanvasAt(anchor, "現在地と行き先", new Vector2(Width, Height), new Vector3(0, 1.32f, -.051f), PhysicalWidth, true);
-        guide.boardFaces[index] = face.GetComponent<Canvas>();
-        Background(face, "象牙色の地", 0, 0, Width, Height, Paper);
-        Background(face, "見出しの帯", 0, 0, Width, 86, Ink);
-        Background(face, "見出しの縁", 0, 0, 8, 86, Brass);
-        Caption(face, font, "豊洲ぐるり公園", 27, 7, 260, 23, 17, Selected);
-        Caption(face, font, "水辺案内図", 24, 27, 520, 53, 38, Paper);
-        Caption(face, font, "この案内所", 692, 9, 270, 24, 16, Selected);
-        Caption(face, font, (index + 1) + "　" + (string)sites[index]["名称"], 690, 32, 310, 43, 29, Paper);
-        var map = ToyosuShowPanel.Area(face, "実測した歩行域と六区画", 24, 119, (float)data["幅"], (float)data["高さ"]);
-        var image = map.gameObject.AddComponent<RawImage>();
-        image.texture = chart;
-        image.raycastTarget = false;
-        Caption(face, font, "歩ける区間　約2.30 km", 24, 87, 530, 32, 20, Ink);
-        Caption(face, font, "行き先を選んで移動", 689, 87, 310, 33, 22, Ink);
-        var target = UdonSharpEditorUtility.GetBackingUdonBehaviour(guide);
-        for (int row = 0; row < sites.Count; row++)
-        {
-            Vector2 pin = Pair(sites[row]["地図番号"]);
-            Background(map, "枠内人数の地", pin.x + 11, pin.y - 8, 32, 16, Paper);
-            var amount = Caption(map, font, "0人", pin.x + 11, pin.y - 9, 32, 18, 12, Ink);
-            amount.alignment = TextAnchor.MiddleCenter;
-            guide.mapCounts[index * sites.Count + row] = amount;
-            Row(face, font, target, sites, row, index, guide);
-        }
-        var marker = ToyosuShowPanel.Area(map, "あなたの現在地", 0, 0, 13, 13);
-        marker.pivot = new Vector2(.5f, .5f);
-        var mark = marker.gameObject.AddComponent<RawImage>();
-        mark.texture = dot;
-        mark.raycastTarget = false;
-        Vector2 board = Pair(sites[index]["案内板"]);
-        marker.anchoredPosition = new Vector2((Vector2.Dot(board, guide.mapRight) - guide.mapLeft) * guide.mapScale,
-            (Vector2.Dot(board, guide.mapUp) - guide.mapTop) * guide.mapScale);
-        guide.markers[index] = marker;
-        var key = ToyosuShowPanel.Area(face, "現在地印の凡例", 24, 515, 18, 18).gameObject.AddComponent<RawImage>();
-        key.texture = dot;
-        key.raycastTarget = false;
-        Caption(face, font, "現在地　　色の枠内にいる人数を表示", 48, 507, 610, 31, 18, Ink);
-        Caption(face, font, "地図　国土地理院ベクトルタイルを加工", 24, 537, 620, 19, 12, Muted);
+        guide.marker = MakeMarker(map,dot,"現在地",21f);
 
         // ----------------------------------------
-        var floating = CanvasAt(anchor, "区画の浮遊人数表示", new Vector2(270, 77), new Vector3(0, 2.20f, -.045f), .92f, false);
-        Background(floating, "人数札の地", 0, 0, 270, 77, Ink);
-        Background(floating, "人数札の縁", 0, 0, 5, 77, Brass);
-        var name = Caption(floating, font, (index + 1) + "　" + (string)sites[index]["名称"], 8, 3, 254, 31, 20, Selected);
-        name.alignment = TextAnchor.MiddleCenter;
-        var total = Caption(floating, font, "このエリアに 0 人", 8, 30, 254, 42, 28, Paper);
-        total.alignment = TextAnchor.MiddleCenter;
-        guide.floatingCounts[index] = total;
-        guide.floatingSigns[index] = floating;
+        var tab = ToyosuShowPanel.Surface(face,"閉じるボタンの地",Width-46,0,46,36,new Color32(43,65,68,255));
+        tab.raycastTarget = false;
+        var cross = ToyosuShowPanel.Label(tab.rectTransform,font,"×",0,-1f,46,36,29,Color.white);
+        cross.alignment = TextAnchor.MiddleCenter;
+        var close = new GameObject("地図を閉じる");
+        close.transform.SetParent(anchor,false);
+        close.transform.localPosition = new Vector3((Width*.5f-23)*PhysicalWidth/Width,
+            (Height*.5f-18)*PhysicalWidth/Width,-.008f);
+        close.layer = LayerMask.NameToLayer("Walkthrough");
+        close.AddComponent<BoxCollider>().size = new Vector3(46*PhysicalWidth/Width,36*PhysicalWidth/Width,.005f);
+        guide.closeButton = close.AddUdonSharpComponent<ToyosuGuideMapArea>();
+        guide.closeButton.area = -1;
+        guide.closeButton.guide = guide;
+        UdonSharpEditorUtility.CopyProxyToUdon(guide.closeButton);
+        var closer = UdonSharpEditorUtility.GetBackingUdonBehaviour(guide.closeButton);
+        closer.interactText = "閉じる";
+        closer.proximity = 2.5f;
     }
 
     /// <summary>
-    /// 図の番号と同じ行き先・人数・移動操作を一行に配置します。
-    /// 引数 face（Transform）、font（Font）、target（UdonBehaviour）、sites（JArray）、row・index（int）、guide（ToyosuParkGuide）は画面・書体・操作先・区画・行・現地点・装置です。
-    /// 返り値はありません（void）。
+    /// ピンの先端が実際の現在地座標を指すよう、地図の上に透明画像を置きます。
+    /// 引数 map（RectTransform）は親、icon（Texture2D）はピン、label（string）は名、width（float）は幅です。返り値は位置を更新するRectTransformです。
     /// </summary>
-    static void Row(Transform face, Font font, UdonBehaviour target, JArray sites, int row, int index, ToyosuParkGuide guide)
+    static RectTransform MakeMarker(RectTransform map,Texture2D icon,string label,float width)
     {
-        string name = (string)sites[row]["名称"];
-        bool here = row == index;
-        var plate = ToyosuShowPanel.Surface(face, "転移・" + name, 689, 125 + row * 65, 310, 58,
-            here ? Selected : new Color32(231, 236, 222, 255));
-        var inside = plate.rectTransform;
-        Background(inside, "行の下線", 0, 56, 310, 2, Border);
-        var button = plate.gameObject.AddComponent<Button>();
-        button.targetGraphic = plate;
-        button.interactable = !here;
-        var colors = button.colors;
-        colors.disabledColor = Color.white;
-        colors.highlightedColor = new Color(.80f, .94f, .88f);
-        colors.pressedColor = new Color(.55f, .80f, .75f);
-        button.colors = colors;
-        var navigation = button.navigation;
-        navigation.mode = Navigation.Mode.None;
-        button.navigation = navigation;
-        ToyosuShowPanel.Wire(button, target, TravelEvents[row]);
-        var nr = Background(inside, "区画番号の地", 8, 13, 29, 30, Sea);
-        var n = Caption(nr.rectTransform, font, (row + 1).ToString(), 0, -1, 29, 31, 21, Paper);
-        n.alignment = TextAnchor.MiddleCenter;
-        Caption(inside, font, name, 46, 5, 171, 47, 23, Ink);
-        var text = Caption(inside, font, "0人", 209, 4, 57, 48, 22, Sea);
-        text.alignment = TextAnchor.MiddleRight;
-        guide.boardCounts[index * sites.Count + row] = text;
-        var direction = Caption(inside, font, here ? "ここ" : "→", 268, 4, 38, 48, here ? 15 : 22, Muted);
-        direction.alignment = TextAnchor.MiddleCenter;
+        var marker=ToyosuShowPanel.Area(map,label,0,0,width,width*1.25f);
+        marker.pivot=new Vector2(.5f,0f);
+        var drawing=marker.gameObject.AddComponent<RawImage>();
+        drawing.texture=icon;
+        drawing.raycastTarget=false;
+        marker.anchoredPosition=Vector2.zero;
+        marker.SetAsFirstSibling();
+        return marker;
     }
 
     /// <summary>
-    /// 入力を遮らない図面の色面を配置します。
-    /// 引数 parent（Transform）、name（string）、x・y・w・h（float）、color（Color）は親・名称・左上矩形・色です。返り値（Image）は色面です。
+    /// 初回だけ目線の少し下に出る、操作方法一行の説明を作ります。
+    /// 引数 parent（Transform）はワールドの案内装置、font（Font）は説明の書体、
+    /// guide（ToyosuParkGuide）は表示タイミングを制御する装置。返り値はありません。
     /// </summary>
-    static Image Background(Transform parent, string name, float x, float y, float w, float h, Color color)
+    static void CreateHint(Transform parent, Font font, ToyosuParkGuide guide)
     {
-        var item = ToyosuShowPanel.Surface(parent, name, x, y, w, h, color);
-        item.raycastTarget = false;
-        return item;
-    }
-
-    /// <summary>
-    /// 見出しや人数の文字を一行で描く枠を作ります。
-    /// 引数 parent（Transform）、font（Font）、value（string）、x・y・w・h（float）、size（int）、color（Color）は親・書体・内容・矩形・文字寸法・色です。返り値（Text）は文字要素です。
-    /// </summary>
-    static Text Caption(Transform parent, Font font, string value, float x, float y, float w, float h, int size, Color color)
-    {
-        var label = ToyosuShowPanel.Label(parent, font, value, x, y, w, h, size, color);
-        label.horizontalOverflow = HorizontalWrapMode.Overflow;
-        return label;
+        var holder = new GameObject("最初の操作ヒント").transform;
+        holder.SetParent(parent,false);
+        var item = new GameObject("操作の表示",typeof(RectTransform),typeof(Canvas),typeof(CanvasGroup));
+        var face = (RectTransform)item.transform;
+        face.SetParent(holder,false);
+        face.localScale = Vector3.one*.0011f;
+        face.sizeDelta = new Vector2(360,48);
+        item.GetComponent<Canvas>().renderMode = RenderMode.WorldSpace;
+        item.AddComponent<CanvasScaler>().dynamicPixelsPerUnit = 2;
+        var band = ToyosuShowPanel.Surface(face,"半透明の地",0,0,360,48,new Color(.055f,.09f,.10f,.85f));
+        band.raycastTarget = false;
+        var label = ToyosuShowPanel.Label(face,font,"E　地図を呼び出す",4,0,352,48,21,Color.white);
+        label.alignment = TextAnchor.MiddleCenter;
+        guide.hintRoot = holder;
+        guide.hintText = label;
+        guide.hintFade = item.GetComponent<CanvasGroup>();
+        holder.gameObject.SetActive(false);
     }
 }

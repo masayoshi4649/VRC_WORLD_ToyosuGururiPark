@@ -6,6 +6,7 @@ using UnityEngine;
 /// <summary>ワールドのシーンから実測園内環境を組み込むための入口です。</summary>
 public static class ToyosuGarden
 {
+    internal const string UpperWalkway="先端の上段園路に続く実測の芝面";
     const string AssetPath = "Assets/Toyosu/Garden/園内の測量模型.toyosugarden";
 
     /// <summary>
@@ -73,7 +74,57 @@ public static class ToyosuGarden
         measured.Save(parent,"赤枠内にあるキャビン外装の当たり",null,true);
         var extension=AssetDatabase.LoadAssetAtPath<GameObject>(ToyosuShoreImporter.Source);
         if(!extension) throw new FileNotFoundException("南東の護岸と園路を読み込めません。",ToyosuShoreImporter.Source);
-        PrefabUtility.InstantiatePrefab(extension,parent);
+        var southern=(GameObject)PrefabUtility.InstantiatePrefab(extension,parent);
+        JoinUpperGarden(garden,southern);
         ToyosuTentRoom.Build(parent);
+    }
+
+    /// <summary>
+    /// 背なしベンチのある先端上段で、南東地盤にまたがる芝と道に同一の測量色・芝生分布を使います。
+    /// 引数は園内の測量模型と南東地盤の実体（GameObject）。返り値はありません（void）。
+    /// </summary>
+    static void JoinUpperGarden(GameObject garden,GameObject southern)
+    {
+        var native=garden.transform.Find("園路と背後の施設").GetComponent<MeshRenderer>().sharedMaterial;
+        var filter=southern.transform.Find(ToyosuShoreImporter.Ground).GetComponent<MeshFilter>();
+        var terrain=filter.sharedMesh;
+        var indices=terrain.triangles;var vertices=terrain.vertices;
+        var remaining=new List<int>();var gardenFaces=new List<int>();
+        for(int i=0;i<indices.Length;i+=3)
+        {
+            var p=(vertices[indices[i]]+vertices[indices[i+1]]+vertices[indices[i+2]])/3f-ToyosuTentRoom.Origin;
+            // 赤枠の先端と南東の測量帯の重なり。談話室とテント前は別の舗装範囲です。
+            bool upper=Vector3.Dot(p,ToyosuTentRoom.Along)<18.0f && Vector3.Dot(p,ToyosuTentRoom.Inland)>43.5f;
+            var target=upper ? gardenFaces : remaining;
+            target.Add(indices[i]);target.Add(indices[i+1]);target.Add(indices[i+2]);
+        }
+        if(gardenFaces.Count==0 || remaining.Count==0)throw new InvalidDataException("上段ベンチ脇の地表の取合いがありません。");
+        var coast=Object.Instantiate(terrain);
+        coast.SetTriangles(remaining,0);
+        filter.sharedMesh=ToyosuWorld.Store(coast,"先端広場を分けた南東護岸の描画面");
+        // どちらも元の地盤と同じ頂点で張るため、ベンチの接地高と歩行面は同一です。
+        var panel=new Mesh();
+        var mapped=new Dictionary<int,int>();
+        var partVertices=new List<Vector3>();var normals=new List<Vector3>();var uv=new List<Vector2>();
+        var colors=new List<Color32>();
+        var sourceNormals=terrain.normals;
+        for(int i=0;i<gardenFaces.Count;i++)
+        {
+            int source=gardenFaces[i];
+            if(!mapped.TryGetValue(source,out int index))
+            {
+                index=partVertices.Count;mapped.Add(source,index);
+                var p=vertices[source];
+                partVertices.Add(p);normals.Add(sourceNormals[source]);colors.Add(new Color32(255,255,255,255));
+                uv.Add(new Vector2((p.x+20f)/155f,(p.z+110f)/190f));
+            }
+            gardenFaces[i]=index;
+        }
+        panel.SetVertices(partVertices);panel.SetNormals(normals);panel.SetUVs(0,uv);panel.SetColors(colors);
+        panel.SetTriangles(gardenFaces,0);
+        var join=new GameObject(UpperWalkway);
+        join.transform.SetParent(filter.transform.parent,false);
+        join.AddComponent<MeshFilter>().sharedMesh=ToyosuWorld.Store(panel,"先端の芝と園路をつなぐ地表");
+        join.AddComponent<MeshRenderer>().sharedMaterial=native;
     }
 }

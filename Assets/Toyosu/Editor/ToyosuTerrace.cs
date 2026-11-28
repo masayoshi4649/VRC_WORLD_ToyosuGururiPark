@@ -217,10 +217,10 @@ internal sealed partial class ToyosuTerrace
 
     /// <summary>
     /// SDK の椅子から家具の表示だけを除き、段床に着席判定を合わせます。
-    /// 引数は着席グループ（Transform）、席名（string）、座面前端寄りの位置・海向きの正面（Vector3）、離席時の高さ差（float、m）。
+    /// 引数は着席グループ（Transform）、席名（string）、座面前端寄りの位置・海向きの正面（Vector3）、離席時の高さ差（float、m）、独立家具か・背面退出か（bool）。
     /// 返り値はありません。
     /// </summary>
-    internal static void Seat(Transform parent,string label,Vector3 point,Vector3 forward,float drop)
+    internal static void Seat(Transform parent,string label,Vector3 point,Vector3 forward,float drop,bool bench=false,bool backExit=false)
     {
         var go=(GameObject)PrefabUtility.InstantiatePrefab(AssetDatabase.LoadAssetAtPath<GameObject>(ChairPath),parent);
         PrefabUtility.UnpackPrefabInstance(go,PrefabUnpackMode.Completely,InteractionMode.AutomatedAction);
@@ -231,11 +231,13 @@ internal sealed partial class ToyosuTerrace
         var station=go.GetComponent<VRCStation>();
         // 板の前端から16 cmの位置に腰を置き、標準座位を基準に各アバターの腿の骨で微調整します。
         station.stationEnterPlayerLocation.localPosition=new Vector3(0,-.405f,0);
-        station.stationExitPlayerLocation.localPosition=new Vector3(0,.042f-drop,.67f);
+        station.stationExitPlayerLocation.localPosition=new Vector3(0,.042f-drop,backExit ? -.67f : .67f);
         var trigger=go.GetComponent<BoxCollider>();
-        trigger.center=new Vector3(0,.075f,-.035f);
-        trigger.size=new Vector3(.83f,.19f,.45f);
-        go.GetComponent<UdonBehaviour>().interactText="腰掛ける";
+        trigger.center=bench ? new Vector3(0,.17f,-.025f) : new Vector3(0,.075f,-.035f);
+        trigger.size=bench ? new Vector3(backExit ? .72f : .83f,.40f,backExit ? .36f : .61f) : new Vector3(.83f,.19f,.45f);
+        var action=go.GetComponent<UdonBehaviour>();
+        action.interactText=bench ? "ベンチに座る" : "腰掛ける";
+        if(bench)action.proximity=3.0f;
         var fit=go.AddUdonSharpComponent<ToyosuSeatFit>();
         fit.enter=station.stationEnterPlayerLocation;
         fit.restingPosition=fit.enter.localPosition;

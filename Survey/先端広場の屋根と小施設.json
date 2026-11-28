@@ -1,0 +1,101 @@
+{
+  "根拠": "国土交通省PLATEAU江東区2025の全周と東京都令和6年度区部点群。南東側の11卓は走行動画13:39・13:44・14:05の四脚に交換。既存の園内の天幕・キャビン・南東の測量屋根と一致する地物は、重複した街区窓のみ撤去。",
+  "施設運営者の資料": "https://toyosugururi-bbq.com/facility-information/",
+  "都市模型と照合した原典": {
+    "https://assets.cms.plateau.reearth.io/assets/80/e01efb-831d-4752-a10e-63b407ee2201/13108_koto-ku_pref_2025_citygml_1_op_bldg_3dtiles_13108_koto-ku_lod2/data/data183.b3dm": {
+      "実写全面": [
+        "bldg_08ee40ad-879e-42d9-800e-f0d9dd0eb181",
+        "bldg_27e5e6f2-be89-4ea0-b7e5-f99e3d97b562",
+        "bldg_49ee671c-86ef-45d3-ac1b-903a23394aed"
+      ],
+      "専用模型": [
+        "bldg_0a7cad9d-56e8-4df0-81b7-50b1c3b4a951",
+        "bldg_0ebd39d6-0001-4527-a37f-b07cc738807d",
+        "bldg_17abf355-44b6-44f6-b4c6-77535818c33e",
+        "bldg_1c522562-2b37-41ce-911f-a17f9dfedc56",
+        "bldg_223722e0-d63e-4cbb-8605-601a96cbc80a",
+        "bldg_2cef4c4c-2544-4bc4-9dac-1e8a49435357",
+        "bldg_2e8cadb2-b187-4ac9-8907-587f80e1a9d0",
+        "bldg_2f934092-600e-417d-a9f7-7d3072166b88",
+        "bldg_30680fe5-d94b-4e9e-a922-1c786ef9e735",
+        "bldg_350cdb72-7d0d-4a4f-ba21-920277f2e2fc",
+        "bldg_362f3fbc-b124-41ea-88d2-7d69913b6434",
+        "bldg_3c2801ec-971b-49f6-923a-0b848920cb63",
+        "bldg_3c8f1d0e-ebb6-4a46-899a-952c8aef7f65",
+        "bldg_426bf948-d4c3-4b84-893d-1cc52c017af3",
+        "bldg_49da4f01-15c5-4bb8-8b2f-7162f8783214",
+        "bldg_4d0e9e25-9e7f-423b-b946-2fde4bdce201",
+        "bldg_4f5f6ac4-90fd-4769-a697-a61fa08d3f0e",
+        "bldg_581d8933-b99a-460d-a61b-14ed468fe484",
+        "bldg_60d09822-ed4f-4f94-a51c-1c9439a40739",
+        "bldg_613af7e3-9aa0-4589-a30e-b7e1317bfbce",
+        "bldg_6227b662-03a1-459c-8f27-cb8a436adbcd",
+        "bldg_62478724-1e46-4a55-a54b-741281acecfa",
+        "bldg_629a3bb2-b5ed-495d-984c-fef2a47df8cc",
+        "bldg_652fb214-e144-4e80-a1dc-035757898170",
+        "bldg_669648d6-3967-487b-92e9-93917c666c90",
+        "bldg_6e790429-85e0-4d6f-9e8d-bb29183199a1",
+        "bldg_7c82f5fd-3631-4084-85f0-3528faf1aa5d",
+        "bldg_94e62742-9fe2-4708-b9c4-cf53f3326b83",
+        "bldg_95adffca-09d4-4efa-bdbb-b9f1d40bf000",
+        "bldg_9627f00f-54d0-4fe2-8a62-ad63f4919e1d",
+        "bldg_aef54f5f-8a4b-40a6-93f2-8383250c5d86",
+        "bldg_b06b1709-8473-4cf7-9e1c-91957d2187fe",
+        "bldg_b6343175-f789-43a3-8cf9-631fdf1fdfbb",
+        "bldg_bb2e39fe-ec78-41dc-929e-cc8e26930384",
+        "bldg_d6635503-c83a-4f06-982e-5eefa60263d3",
+        "bldg_dab37649-8cb6-4bf9-97a7-991cd04c63de",
+        "bldg_e9fa4c3a-2628-46f0-bec5-f7c96d779245",
+        "bldg_f0768778-98a5-4bc4-bf50-dd214f433aae"
+      ],
+      "測量模型": [
+        "bldg_0ff74892-f717-49f2-a6a9-9e3b6a1f9780",
+        "bldg_1290ab7b-a54a-497d-b8cb-2eaa047c255f",
+        "bldg_1b2f3711-5d7b-4fce-8b3d-d7e9196ac1ba",
+        "bldg_2ad2e09e-cf53-4b3f-a684-e224bc174958",
+        "bldg_495fc5d2-f058-42a5-b347-73f439d665c8",
+        "bldg_5df5f441-6f68-43d6-a48e-ab794d53b152",
+        "bldg_7362885e-510c-4ab7-b3bf-ec15133e31f5",
+        "bldg_73a4b907-46c6-4201-8b68-20c90f0fe104",
+        "bldg_7f5e5cb0-37f1-450e-aed2-0fc47feb71fc",
+        "bldg_94e693e4-dc45-4b3e-8ba7-9c7c6b8af341",
+        "bldg_975741a0-a164-4b03-99d9-c54748a3e84b",
+        "bldg_9b4cf786-188a-4bc7-898e-428312ac5dbb",
+        "bldg_a73d1afa-108a-40d5-809f-ff88c910d9a7",
+        "bldg_bd2aef33-a527-49e9-8c89-85323c4c21e9",
+        "bldg_c9091431-6018-4aae-bd8f-6ec528715931",
+        "bldg_da901087-9400-4c21-b143-c805a09daffd",
+        "bldg_e062307b-acfb-4492-ad28-0fe93805b0d0",
+        "bldg_e18ad79b-d41e-42e4-bfc8-9e8361567863",
+        "bldg_e50114ac-afed-449b-8a4e-34a64fe75eaf"
+      ],
+      "四脚と屋根": [
+        "bldg_139b12e0-07ce-430c-86d1-5e6345e838cd",
+        "bldg_23144079-278e-4fcd-9ab0-a073c9468665",
+        "bldg_3c994dc0-5491-4f97-aee7-3a4832e2e45f",
+        "bldg_59f35586-e25e-4808-a696-bb46243cb5fb",
+        "bldg_7e4fe3a0-2760-4f21-93b7-c714c5007e34",
+        "bldg_7f1fab96-7c60-4db3-a278-ca2dcc4942d3",
+        "bldg_a037c8e3-1611-4dab-8dd2-e836a4cd7170",
+        "bldg_d2c66ca7-542e-45b9-9f53-225365b43ae8"
+      ],
+      "実測八角屋根": [
+        "bldg_83bf76cc-2a9c-4b11-9e2e-277f3bb326be"
+      ]
+    }
+  },
+  "屋根の下に重なっていた誤樹木の根元XZ": [
+    [
+      56.672,
+      7.337
+    ],
+    [
+      72.034,
+      20.075
+    ],
+    [
+      58.827,
+      17.795
+    ]
+  ]
+}

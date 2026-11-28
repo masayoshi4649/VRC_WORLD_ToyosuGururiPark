@@ -356,6 +356,17 @@ public class ToyosuTentRooms : UdonSharpBehaviour
     /// </summary>
     public bool IsLocked(int room){return room==1 ? allowedOne.Length>0 : room==2 && allowedTwo.Length>0;}
 
+    // ----------------------------------------
+
+    /// <summary>
+    /// 地図からの転移時に、施錠状態の受信を終えた部屋へ入れるか確認します。
+    /// 引数はテントの部屋番号（int）、返り値は室内へ着地できるか（bool）です。
+    /// </summary>
+    public bool AllowsMapArrival(int room)
+    {
+        return active && lockReceived && (room == 1 || room == 2) && !IsLocked(room);
+    }
+
     /// <summary>
     /// 指定室を施錠したときに在室し、今も退出していない人を調べます。
     /// 引数 room・id（int）は室とプレイヤー番号です。返り値（bool）は滞在を継続できるとき真です。

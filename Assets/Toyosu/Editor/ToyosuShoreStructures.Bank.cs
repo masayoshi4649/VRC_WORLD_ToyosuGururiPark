@@ -24,7 +24,7 @@ internal static partial class ToyosuShoreStructures
                 float b=Mathf.Lerp(span[0],span[1],(float)(i+1)/count)-.009f,mid=(a+b)*.5f;
                 if(Ramps.Any(r=>Mathf.Abs(mid-r[0]+Mathf.Sign(r[2]-r[0])*1.8f)<4.6f) ||
                    Flights.Any(f=>Mathf.Abs(mid-f[0])<f[1]*.5f+1.1f))continue;
-                Vector3 p=Point(a,span[2],0),q=Point(b,span[2],0);
+                Vector3 p=Point(a,BenchKerbDepth(a,span[2]),0),q=Point(b,BenchKerbDepth(b,span[2]),0);
                 if(!FloorAt(terrain,p,out float h) || !FloorAt(terrain,q,out float j) ||
                     h>2.38f || j>2.38f || Mathf.Abs(h-j)>.25f)continue;
                 var block=Section(sections,mid).Concrete;
@@ -37,6 +37,22 @@ internal static partial class ToyosuShoreStructures
                 block.Quad(q,q-Up*.18f,q+off-Up*.18f,q+off,Along);
             }
         }
+    }
+
+    /// <summary>
+    /// 護岸の腰掛けに続く石舗装を前側からまたがずに通れるよう、所在を確認した列では縁石を座面の後ろに通します。
+    /// 引数は沿岸距離と通常の縁石の奥行（float）。返り値は写真の芝際に合わせた陸向き距離（float）です。
+    /// </summary>
+    static float BenchKerbDepth(float station,float baseline)
+    {
+        float result=baseline;
+        foreach(var site in ToyosuPromenadeFixtures.BenchSites)
+        {
+            if(site.Length!=2)continue;
+            float weight=1f-Mathf.SmoothStep(0,1,Mathf.InverseLerp(3.15f,5.1f,Mathf.Abs(site[0]-station)));
+            result=Mathf.Max(result,Mathf.Lerp(baseline,site[1]+.36f,weight));
+        }
+        return result;
     }
 
     /// <summary>

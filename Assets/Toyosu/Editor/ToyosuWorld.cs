@@ -229,11 +229,11 @@ public static class ToyosuWorld
         ToyosuPhotoHorizon.Build(root);
         Illuminate(root);
         ToyosuWaterReflection.Bake(root);
-        ToyosuParkGuideBuilder.Build(root);
         ToyosuShowPanel.Build(root);
         var videos=root.GetComponentsInChildren<ToyosuVideoController>(true).OrderBy(video=>video.roomId).ToArray();
         ToyosuParkPickups.Build(root);
         ToyosuTentServices.Build(root,videos);
+        ToyosuParkGuideBuilder.Build(root);
         Descriptor(root,worldId);
         if (!EditorSceneManager.SaveScene(scene,ScenePath)) throw new IOException("シーンを保存できませんでした。");
         EditorBuildSettings.scenes=new[]{new EditorBuildSettingsScene(ScenePath,true)};

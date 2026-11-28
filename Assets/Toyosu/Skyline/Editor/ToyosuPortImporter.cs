@@ -11,12 +11,14 @@ using UnityEngine.Rendering;
 /// <summary>
 /// 豊洲の建築の写真面、現地で採寸したドックのトラス、建物の外縁を読み込みます。
 /// </summary>
-[ScriptedImporter(1, "toyosuport")]
+[ScriptedImporter(2, "toyosuport")]
 public sealed class ToyosuPortImporter : ScriptedImporter
 {
     internal const string Folder = "Assets/Toyosu/Skyline/豊洲の街並み/";
     internal const string Model = Folder + "豊洲のドックと建築.toyosuport";
     internal const string RootName = "豊洲の造船ドック・商業街区と市場";
+    internal const string EastName = "豊洲大橋から新豊洲へ続く沿岸の建物";
+    internal const string EastModel = Folder + EastName + ".toyosuport";
     private const string PhotoShader = "Assets/Toyosu/Skyline/地物別の夜景.shader";
     private const string FittingShader = "Assets/Toyosu/Skyline/ドックの鋼材と市場の屋根.shader";
 
@@ -31,7 +33,7 @@ public sealed class ToyosuPortImporter : ScriptedImporter
         Shader photo = AssetDatabase.LoadAssetAtPath<Shader>(PhotoShader);
         Shader metal = AssetDatabase.LoadAssetAtPath<Shader>(FittingShader);
         if (photo == null || metal == null) throw new InvalidDataException("豊洲の建築用の材質を読み込めません。");
-        var root = new GameObject(RootName);
+        var root = new GameObject(context.assetPath == Model ? RootName : Path.GetFileNameWithoutExtension(context.assetPath));
         var materials = new Dictionary<string, Material>();
         using (var input = new GZipStream(File.OpenRead(context.assetPath), CompressionMode.Decompress))
         using (var reader = new BinaryReader(new BufferedStream(input)))
@@ -46,14 +48,14 @@ public sealed class ToyosuPortImporter : ScriptedImporter
                 string key = kind + "_" + texture;
                 if (!materials.TryGetValue(key, out Material material))
                 {
-                    bool facade = kind == 3 || kind == 4 || kind == 23;
+                    bool facade = kind == 3 || kind == 4 || (kind >= 23 && kind <= 29);
                     Shader surface = kind == 9 ? Shader.Find("Sprites/Default") : facade ? photo : metal;
                     if (!surface) throw new InvalidDataException("市場の歩廊に使うガラス材質を読み込めません。");
                     material = new Material(surface) { name = texture.Length > 0 ? texture :
                         kind == 1 ? "クレーンの演色照明" : kind == 2 ? "建物の縁を照らす灯" : "ドックと市場の外装材" };
                     if (texture.Length > 0)
                     {
-                        string path = Folder + texture + (kind == 5 || kind == 6 ? ".jpg" : ".png");
+                        string path = Folder + texture + (kind == 5 || kind == 6 || (kind >= 24 && kind <= 29) ? ".jpg" : ".png");
                         context.DependsOnSourceAsset(path);
                         material.mainTexture = AssetDatabase.LoadAssetAtPath<Texture2D>(path);
                         if (!material.mainTexture) throw new InvalidDataException("建築物の測量写真がありません。" + path);
@@ -104,7 +106,7 @@ public sealed class ToyosuPortImporter : ScriptedImporter
         var colors = new Color32[count];
         var indices = new int[count];
         var uv = textured ? new Vector2[count] : null;
-        var facade = kind == 3 || kind == 4 || kind == 23 ? new Vector2[count] : null;
+        var facade = kind == 3 || kind == 4 || (kind >= 23 && kind <= 29) ? new Vector2[count] : null;
         for (int i = 0; i < count; i++)
             positions[i] = new Vector3(reader.ReadSingle(), reader.ReadSingle(), reader.ReadSingle());
         if (textured)
@@ -132,11 +134,14 @@ public sealed class ToyosuPortImporter : ScriptedImporter
         if (uv != null) mesh.uv = uv;
         if (facade != null) mesh.uv2 = facade;
         mesh.triangles = indices;
-        mesh.UploadMeshData(true);
+        bool solid = (kind >= 24 && kind <= 28) || label.StartsWith("沿岸の足場・");
+        mesh.UploadMeshData(!solid);
         context.AddObjectToAsset("group-" + group, mesh);
         var item = new GameObject(label, typeof(MeshFilter), typeof(MeshRenderer));
         item.transform.SetParent(parent, false);
         item.GetComponent<MeshFilter>().sharedMesh = mesh;
+        // 園路側へ出入りできる新豊洲の実寸の壁・屋根とプレイヤーの衝突面を一致させます。
+        if (solid) item.AddComponent<MeshCollider>().sharedMesh = mesh;
         MeshRenderer renderer = item.GetComponent<MeshRenderer>();
         renderer.sharedMaterial = material;
         renderer.shadowCastingMode = ShadowCastingMode.Off;

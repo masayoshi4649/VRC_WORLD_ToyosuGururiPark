@@ -15,7 +15,7 @@ internal static partial class ToyosuShoreStructures
     static readonly float[][] Ramps = Survey["坂"].ToObject<float[][]>();
     static readonly float[][] Stands = Survey["橋下段席"].ToObject<float[][]>();
     static readonly float[][] Flights = Survey["横断階段"].ToObject<float[][]>();
-    static readonly float[] BridgeSteps = Survey["豊洲大橋北の縦階段"].ToObject<float[]>();
+    static readonly float[] BridgeScreen = Survey["豊洲大橋北の衝立"].ToObject<float[]>();
     static readonly Vector3 Along = (ToyosuWalkArea.NorthQuay[1] - ToyosuWalkArea.NorthQuay[0]).normalized;
     static readonly Vector3 Inland = Vector3.Cross(Vector3.up, Along);
     static readonly Vector3 Up = Vector3.up;

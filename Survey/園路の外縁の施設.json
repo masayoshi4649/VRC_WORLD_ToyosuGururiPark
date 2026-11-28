@@ -1,0 +1,31 @@
+{
+  "出典": "国土交通省 PLATEAU 江東区2025年度建築物モデル。富士見橋側、市場前、豊洲公園側の歩行範囲と交差する14地物。",
+  "図郭": {
+    "https://assets.cms.plateau.reearth.io/assets/80/e01efb-831d-4752-a10e-63b407ee2201/13108_koto-ku_pref_2025_citygml_1_op_bldg_3dtiles_13108_koto-ku_lod2/data/data109.b3dm": [
+      "bldg_00d95861-b6d5-4c36-bb66-bd00f0173bc2",
+      "bldg_ef7dcc1a-ad15-4807-8d50-6c094f134aeb"
+    ],
+    "https://assets.cms.plateau.reearth.io/assets/80/e01efb-831d-4752-a10e-63b407ee2201/13108_koto-ku_pref_2025_citygml_1_op_bldg_3dtiles_13108_koto-ku_lod2/data/data116.b3dm": [
+      "bldg_53d59ad9-4465-4776-9376-0442e9bd8cf0",
+      "bldg_e394bf89-37dd-46e7-87ec-5906a23f0c6e",
+      "bldg_f9f68c0f-6005-4506-ac85-9c813adc8d38"
+    ],
+    "https://assets.cms.plateau.reearth.io/assets/80/e01efb-831d-4752-a10e-63b407ee2201/13108_koto-ku_pref_2025_citygml_1_op_bldg_3dtiles_13108_koto-ku_lod2/data/data183.b3dm": [
+      "bldg_7b495506-4c8d-412a-bbcb-ef47ca4c35c2"
+    ],
+    "https://assets.cms.plateau.reearth.io/assets/80/e01efb-831d-4752-a10e-63b407ee2201/13108_koto-ku_pref_2025_citygml_1_op_bldg_3dtiles_13108_koto-ku_lod2/data/data117.b3dm": [
+      "bldg_7dd4fc45-80ce-499d-a3dd-e66b572bc57a",
+      "bldg_84561e77-a372-4e2c-b312-f9cf8ea53f1f",
+      "bldg_96959df0-de89-4715-959c-3b621b680ea3",
+      "bldg_98b0e743-4152-4edd-94f4-049d2eee53c8",
+      "bldg_f805299e-3091-41b6-9e3e-a5b2ae60a253",
+      "bldg_f92c50d6-7f1d-4d70-97db-15f51ffe0584"
+    ],
+    "https://assets.cms.plateau.reearth.io/assets/80/e01efb-831d-4752-a10e-63b407ee2201/13108_koto-ku_pref_2025_citygml_1_op_bldg_3dtiles_13108_koto-ku_lod2/data/data111.b3dm": [
+      "bldg_e3dfb225-7c5f-474f-8c13-34f5c75e1244"
+    ],
+    "https://assets.cms.plateau.reearth.io/assets/80/e01efb-831d-4752-a10e-63b407ee2201/13108_koto-ku_pref_2025_citygml_1_op_bldg_3dtiles_13108_koto-ku_lod2/data/data185.b3dm": [
+      "bldg_fd900b73-c167-47d2-bf99-4422862ee3de"
+    ]
+  }
+}

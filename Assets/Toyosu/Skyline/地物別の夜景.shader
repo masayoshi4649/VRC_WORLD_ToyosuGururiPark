@@ -238,7 +238,36 @@ Shader "豊洲/地物別の夜景"
                     float glow=exp2(-abs(p.y-8.2)*.68)*(.45+.55*abs(n.z));
                     c=(.06+day*half3(.44,.48,.50))+half3(.09,.11,.13)*glow;
                 }
-                else c=RetailAtNight(i,Photo(i.uv),1.-smoothstep(.26,.71,abs(n.y)));
+                else if(kind < 23.5) c=RetailAtNight(i,Photo(i.uv),1.-smoothstep(.26,.71,abs(n.y)));
+                else
+                {
+                    // 沿岸の小屋、展示施設・劇場は、原典写真の実際の開口・外壁材と庇を見せる。
+                    half3 measured=Photo(i.uv).rgb;
+                    float side=.85+.095*n.y+.075*dot(n.xz,float2(-.64,.77));
+                    c=(.034+measured*half3(.39,.42,.46))*side;
+                    if(kind>24.5 && kind<28.5)
+                    {
+                        float vertical=1.-smoothstep(.27,.75,abs(n.y));
+                        float ribPitch=kind<25.5?.124:(kind<26.5?.188:.238);
+                        float rib=Steel(i.face.x/ribPitch,.145)*vertical;
+                        float panel=Steel(i.face.x/(kind<25.5?.91:1.82),.016)*vertical;
+                        float flashing=Steel((p.y-6.24)/(kind<25.5?2.35:3.65),.012)*vertical;
+                        half light=dot(measured,half3(.25,.61,.14));
+                        c=(.050+measured*half3(.48,.49,.50))*side;
+                        c*=1.-.18*rib-.21*panel-.11*flashing;
+                        c+=half3(.026,.029,.032)*vertical*Steel(i.face.x/ribPitch-.18,.14);
+                        if(kind>25.5 && kind<26.5)
+                        {
+                            // 劇場の鋼板と、原写真の看板・魚模様は同じ掲出高さで描き分けます。
+                            float trim=smoothstep(12.9,13.5,p.y)*(1-smoothstep(21.5,22.1,p.y));
+                            half chroma=max(measured.r,max(measured.g,measured.b))-min(measured.r,min(measured.g,measured.b));
+                            c+=trim*(.045+measured*.28)*smoothstep(.035,.16,chroma)*vertical;
+                            c+=.022*light*vertical;
+                        }
+                    }
+                    else if(kind>28.5)
+                        c=(.10+measured*half3(.65,.68,.70))*side;
+                }
                 #ifndef UNITY_COLORSPACE_GAMMA
                 c=GammaToLinearSpace(c);
                 #endif

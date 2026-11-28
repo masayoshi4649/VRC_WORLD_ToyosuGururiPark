@@ -39,6 +39,16 @@ public static class ToyosuSkyline
         if (port == null) throw new InvalidDataException("豊洲のドックと街区の詳細模型を読み込めません。");
         var portInstance = (GameObject)PrefabUtility.InstantiatePrefab(port, parent);
         portInstance.name = ToyosuPortImporter.RootName;
+        var picnic = AssetDatabase.LoadAssetAtPath<GameObject>(ToyosuPortImporter.Folder + "先端広場の屋根と小施設.toyosuport");
+        if (!picnic) throw new InvalidDataException("園の先端の天幕と小施設の実測模型がありません。");
+        PrefabUtility.InstantiatePrefab(picnic,parent);
+        var east = AssetDatabase.LoadAssetAtPath<GameObject>(ToyosuPortImporter.EastModel);
+        if (!east) throw new InvalidDataException("豊洲大橋東の沿岸施設の全周模型がありません。");
+        var eastInstance = (GameObject)PrefabUtility.InstantiatePrefab(east, parent);
+        ToyosuCafeSeats.Build(parent,eastInstance);
+        var edge = AssetDatabase.LoadAssetAtPath<GameObject>(ToyosuPortImporter.Folder + "園路の外縁にある施設.toyosuport");
+        if (!edge) throw new InvalidDataException("富士見橋側・市場前・豊洲公園側の外縁施設を読み込めません。");
+        PrefabUtility.InstantiatePrefab(edge, parent);
         return instance;
     }
 
@@ -86,6 +96,39 @@ public static class ToyosuSkyline
         foreach (var part in parts)
             if (!part.sharedMaterial || !part.sharedMaterial.shader.isSupported)
                 throw new InvalidDataException("建築景観の材質を描画できません。" + part.name);
+        var picnic = GameObject.Find("先端広場の屋根と小施設");
+        var openRoofs = picnic ? picnic.transform.Find("先端広場の四脚の日よけ・開いた白い布屋根") : null;
+        var shade = picnic ? picnic.transform.Find("円形広場の実測された八角の日よけ") : null;
+        if (!openRoofs || openRoofs.GetComponent<MeshFilter>().sharedMesh.vertexCount != 8*4*3 ||
+            !shade || shade.GetComponent<MeshFilter>().sharedMesh.vertexCount != 8*3 ||
+            picnic.GetComponentsInChildren<MeshCollider>().Count(item=>item.name.StartsWith("広場の常設小施設・")) != 3)
+            throw new InvalidDataException("先端の開放天幕八基、円形広場の八角ひさし、常設小施設三棟が揃っていません。");
+        var east = GameObject.Find(ToyosuPortImporter.EastName);
+        var edge = GameObject.Find("園路の外縁にある施設");
+        var edgeWalls = edge ? edge.GetComponentsInChildren<MeshCollider>() : null;
+        if (edgeWalls == null || edgeWalls.Length != 14 || edgeWalls.Sum(wall => wall.sharedMesh.vertexCount / 3) != 318)
+            throw new InvalidDataException("園路の外縁14地物の写真付きの屋根・側面が不足しています。");
+        if (!east) throw new InvalidDataException("新豊洲の沿岸施設の全周模型がありません。");
+        var walls = east.GetComponentsInChildren<MeshCollider>().Where(wall => !wall.name.StartsWith("沿岸の足場・")).ToArray();
+        int eastFaces = walls.Sum(wall => wall.sharedMesh ? wall.sharedMesh.vertexCount / 3 : 0);
+        if (eastFaces != 3607)
+            throw new InvalidDataException($"沿岸の実写面数は{eastFaces}面、衝突区画は{walls.Length}個です。受取窓三棟と工房の軒の開口を反映した3607面を照合してください。");
+        foreach (string landmark in new[] { "劇場・豊洲ピット", "展示施設・クレヴィアベース東京" })
+        {
+            var wall = walls.FirstOrDefault(part => part.name == landmark);
+            float meters = wall && wall.sharedMesh ? wall.sharedMesh.bounds.size.y : 0f;
+            float expected = landmark == "劇場・豊洲ピット" ? 20.27f : 15.83f;
+            if (Mathf.Abs(meters - expected) > .20f)
+                throw new InvalidDataException($"{landmark}の外壁高は{meters:F2}m、原典と測量からの期待値は{expected:F2}mです。");
+        }
+        foreach (var wall in walls)
+            if (!wall.GetComponent<MeshRenderer>().sharedMaterial.mainTexture)
+                throw new InvalidDataException("沿岸の実写外装画像がありません。" + wall.name);
+        var eastParts = east.GetComponentsInChildren<MeshRenderer>();
+        foreach (string member in new[] { "設備区画の基礎縁・金属建具・水切り", "豊洲ピットの立体館名板",
+            "サイタブリアのテラス柱・木のバー", "沿岸の足場・サイタブリアのテラスと階段", "沿岸の足場・受取カウンター腰壁" })
+            if (!eastParts.Any(part => part.name == member && part.GetComponent<MeshFilter>().sharedMesh))
+                throw new InvalidDataException("沿岸施設の個別部材がありません。" + member);
         Debug.Log("豊洲の造船ドック・跳ね橋・住宅と商業街区・三街区の市場屋根と水際の外装を照合しました。");
     }
 }

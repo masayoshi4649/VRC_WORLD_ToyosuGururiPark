@@ -81,10 +81,10 @@ def 外装画像(元画像, UV群, 名称, 辺):
     台.save(出力 / (名称 + '.png'), compress_level=6)
 
 
-def 建物を読む(作業先, 対象表=None, 写真付き=True):
+def 建物を読む(作業先, 対象表=None, 写真付き=True, 写真の処理=外装画像):
     """
     機能：対象地物の全方位の三角形と外装UVをPLATEAUの原典から展開します。
-    引数は作業先（Path）、対象を変更する地物表（dictまたはNone）、写真出力の有無（bool）。
+    引数は作業先（Path）、対象を変更する地物表（dictまたはNone）、写真出力の有無（bool）、外装写真の処理（callable）。
     返り値は地物ごとの三角形記録（dict）です。
     """
     建物 = collections.defaultdict(list)
@@ -136,7 +136,7 @@ def 建物を読む(作業先, 対象表=None, 写真付き=True):
             頭 = 区間.get('byteOffset', 0)
             画像 = Image.open(io.BytesIO(バイト列[頭:頭 + 区間['byteLength']]))
             辺 = 2048 if any(番号.startswith('bldg_04f60cd9') for 番号 in 対象) else 1024
-            外装画像(画像, 使用域, f'街区外装{資料番号:02d}_{画像番号}', 辺)
+            写真の処理(画像, 使用域, f'街区外装{資料番号:02d}_{画像番号}', 辺)
     if set(建物) != set(一覧):
         raise ValueError('指定建物の一部が原典の三角形に含まれません。')
     return 建物
@@ -187,12 +187,13 @@ class 模型:
             順 += [[i,j,j+4],[i,j+4,i+4]]
         self.登録(名, 点[順], 色, 種)
 
-    def 保存(self):
+    def 保存(self, 本体=None):
         """
         機能：登録名・材質・UV・面を、Unityが再取込できる圧縮模型に格納します。
-        引数はありません。返り値はありません。
+        引数は個別の出力先（PathまたはNone）。返り値はありません。
         """
-        本体 = 出力 / '豊洲のドックと建築.toyosuport'
+        if 本体 is None:
+            本体 = 出力 / '豊洲のドックと建築.toyosuport'
         仮 = 本体.with_name(本体.name + '.tmp')
         with 仮.open('wb') as 生:
             with gzip.GzipFile(filename='', fileobj=生, mode='wb', mtime=0) as f:

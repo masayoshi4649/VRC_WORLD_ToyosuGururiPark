@@ -25,8 +25,8 @@ public static partial class ToyosuPrivateUpload
     private const string LocalReceipt = "Build/ローカル検証.json";
     private const string Report = "Build/非公開アップロード.json";
     private const string Thumbnail = "Build/夜のベンチ.png";
-    private const string WorldDescription = "富士見橋手前から豊洲公園まで、約2.3kmの夜の遊歩道を歩けます。水辺の案内図で現在地と各エリアの人数を確認し、行き先を選ぶと移動できます。\n" +
-        "豊洲ぐるり公園の水際にある階段状のベンチに座って、東京湾の夜景を眺められます。" +
+    private const string WorldDescription = "富士見橋手前から豊洲公園まで、約2.3kmの夜の遊歩道を歩けます。PCはEキー、VRは両手を空けて左右のグリップを同時に長押しすると、公園全体の地図が開きます。地図上で人数を見て、行きたい場所を直接押すと移動できます。\n" +
+        "水辺のベンチや橋下の段席に座って東京湾の夜景を眺められます。" +
         "テント内の音声は隔離されます。\n\n" +
         "Created By KUSOPANDA\nhttps://github.com/masayoshi4649/VRC_WORLD_ToyosuGururiPark";
     private enum SdkOperation { CreatePrivate, Update, Publish }

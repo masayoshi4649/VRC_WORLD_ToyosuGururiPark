@@ -94,10 +94,28 @@ public static class ToyosuClientVideoTrial
             if (!control) throw new InvalidOperationException("空の上映装置が見つかりません。");
             if(guide)
             {
+                ToyosuParkGuideBuilder.PreparePrograms();
+                ToyosuParkGuideTrial.Verify();
                 var service=Object.FindObjectOfType<ToyosuParkGuide>();
-                if (!service || service.landings.Length != 6) throw new InvalidOperationException("六地点の案内所が試験室にありません。");
-                var witness=new GameObject("二人の水辺案内実機測定").AddUdonSharpComponent<ToyosuGuidePairWitness>();
+                if (!service || service.landings.Length != 14 || !service.tentRooms)
+                    throw new InvalidOperationException("屋外とテントを含む案内図が試験室にありません。");
+                var bench=ToyosuParkGuideTrial.FindBench(service);
+                var witness=bench.gameObject.AddUdonSharpComponent<ToyosuGuidePairWitness>();
                 witness.guide=service;
+                witness.bench=bench;
+                int zones=service.landings.Length;
+                witness.siteAimLocal=new Vector3[zones];
+                witness.countAimLocal=new Vector3[zones];
+                for(int zone=0;zone<zones;zone++)
+                {
+                    var area=service.mapAreas[zone];
+                    Vector2 pixel=service.MapPixel(service.landings[zone].position);
+                    Vector3 site=service.marker.parent.TransformPoint(new Vector3(pixel.x,-pixel.y,0));
+                    var label=service.mapCounts[zone].rectTransform;
+                    Vector3 count=label.TransformPoint(label.rect.center);
+                    witness.siteAimLocal[zone]=area.transform.InverseTransformPoint(site);
+                    witness.countAimLocal[zone]=area.transform.InverseTransformPoint(count);
+                }
                 UdonSharpEditorUtility.CopyProxyToUdon(witness);
             }
             else if(pens)

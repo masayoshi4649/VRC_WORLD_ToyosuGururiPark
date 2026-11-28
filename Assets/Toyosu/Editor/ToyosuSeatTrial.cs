@@ -46,7 +46,15 @@ public static class ToyosuSeatTrial
         ToyosuTerrace.VerifySeatLayout(array.Select(s=>s.transform));
         var tester=new GameObject("実機の座位計測");SceneManager.MoveGameObjectToScene(tester,scene);
         var witness=tester.AddUdonSharpComponent<ToyosuAvatarSeatWitness>();
-        witness.chairs=new VRC.SDKBase.VRCStation[]{array[array.Length/7],array[array.Length/2],array[array.Length*6/7]};
+        witness.chairs=new VRC.SDKBase.VRCStation[]{
+            array.First(s=>s.name.StartsWith(ToyosuPromenadeFixtures.BenchSeatPrefix,StringComparison.Ordinal)),
+            array.First(s=>s.name.StartsWith(ToyosuPromenadeFixtures.PicnicPrefix,StringComparison.Ordinal)),
+            array.First(s=>s.name.StartsWith(ToyosuShoreStructures.SeatPrefix,StringComparison.Ordinal)),
+            array.First(s=>s.name.StartsWith(ToyosuCafeSeats.Prefix,StringComparison.Ordinal)),
+            array.First(s=>!s.name.StartsWith(ToyosuPromenadeFixtures.BenchSeatPrefix,StringComparison.Ordinal) &&
+                !s.name.StartsWith(ToyosuPromenadeFixtures.PicnicPrefix,StringComparison.Ordinal) &&
+                !s.name.StartsWith(ToyosuShoreStructures.SeatPrefix,StringComparison.Ordinal) &&
+                !s.name.StartsWith(ToyosuCafeSeats.Prefix,StringComparison.Ordinal))};
         UdonSharpEditorUtility.CopyProxyToUdon(witness);
     }
 
@@ -75,7 +83,7 @@ public static class ToyosuSeatTrial
     {
         try
         {
-            if (EditorApplication.timeSinceStartup - SessionState.GetFloat(ActiveKey + ".開始", 0) > 120+ToyosuTerrace.SeatLayout.Count*.9f)
+            if (EditorApplication.timeSinceStartup - SessionState.GetFloat(ActiveKey + ".開始", 0) > 160+(stations==null ? 500 : stations.Length)*.9f)
                 throw new TimeoutException("シミュレーターの試遊が制限時間を超えました。対象席 " + (index + 1));
             if (!EditorApplication.isPlaying || !ClientSimMain.HasInstance() ||
                 !Networking.IsNetworkSettled || Networking.LocalPlayer == null) return;
@@ -99,6 +107,17 @@ public static class ToyosuSeatTrial
     }
 
     // ----------------------------------------
+    /// <summary>操作の起点はアバターの目、向きは対象の座板です。選択・遮蔽・距離は公式のレイキャスターに渡します。</summary>
+    private sealed class SeatRay : IClientSimRayProvider
+    {
+        internal Ray Eye;
+        /// <summary>
+        /// 両眼中央から座面へ向かう光線を返します。
+        /// 引数はありません。返り値は実際の選択方向（Ray）です。
+        /// </summary>
+        public Ray GetRay() => Eye;
+    }
+
     /// <summary>
     /// 離席先からの視線で選択し、着席中の位置と正面、移動入力による解放と着地位置を検証する。
     /// 引数 station（Station）は両方の基準点を持つ席、player（VRCPlayerApi）は仮想のローカルプレイヤー。
@@ -122,17 +141,23 @@ public static class ToyosuSeatTrial
             var trigger = station.GetComponent<BoxCollider>();
             var origin = player.GetTrackingData(VRCPlayerApi.TrackingDataType.Head).position;
             var aim = trigger.transform.TransformPoint(trigger.center) - origin;
-            var hits = Physics.RaycastAll(origin, aim.normalized, aim.magnitude + .03f, ~0, QueryTriggerInteraction.Collide);
-            var hit = hits.Where(h => h.collider == trigger).OrderBy(h => h.distance).FirstOrDefault();
-            if (hit.collider == null || hits.Any(h => h.distance < hit.distance - .002f &&
-                h.collider.gameObject.scene == station.gameObject.scene &&
-                h.collider.GetComponentInParent<ClientSimPlayer>() == null &&
-                (!h.collider.isTrigger || h.collider.GetComponent<UdonBehaviour>() != null)))
-                throw new InvalidOperationException(station.name + " の着席判定に正面から視線が届きません。");
-
-            var input = new ClientSimInteractManager(client.GetTrackingProvider(), client.pickupData);
-            if (input.Interact(station.gameObject, hit.distance).Count == 0)
-                throw new InvalidOperationException(station.name + " に標準の選択入力が届きません。");
+            var input=new ClientSimInteractManager(client.GetTrackingProvider(),client.pickupData);
+            using(var events=new ClientSimEventDispatcher())
+            using(var layers=new ClientSimInteractiveLayerProvider(events))
+            {
+                var ray=new SeatRay{Eye=new Ray(origin,aim.normalized)};
+                var hit=new ClientSimRaycaster(ray,layers,input).CheckForInteracts();
+                bool bench=station.name.StartsWith(ToyosuPromenadeFixtures.BenchSeatPrefix,StringComparison.Ordinal)
+                    || station.name.StartsWith(ToyosuPromenadeFixtures.PicnicPrefix,StringComparison.Ordinal);
+                bool cafe=station.name.StartsWith(ToyosuCafeSeats.Prefix,StringComparison.Ordinal);
+                string action=cafe ? "椅子に座る" : bench ? "ベンチに座る" : "腰掛ける";
+                if(hit.hitObject!=station.gameObject || hit.interactable==null ||
+                    hit.interactable.GetInteractText()!=action ||
+                    Vector3.Distance(hit.interactable.GetInteractTextPlacement(),station.transform.position)>1.0f)
+                    throw new InvalidOperationException(station.name+" の座板に標準ポインターの選択表示が出ません。選択物="+hit.hitObject);
+                if(input.Interact(hit.hitObject,hit.distance).Count==0)
+                    throw new InvalidOperationException(station.name + " に標準の選択入力が届きません。");
+            }
             phase++;
             return;
         }

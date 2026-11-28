@@ -43,23 +43,29 @@ internal static partial class ToyosuShoreStructures
             }
 
             // ----------------------------------------
-            foreach(var stand in Stands)
             {
+                var stand=Stands[1];
                 float center=(stand[0]+stand[1])*.5f;
                 WalkBoth(body,new[]{Point(center,stand[2]-.98f,stand[3]),
-                    Point(center,stand[2]+7.83f,stand[4])},"橋の段席間の階段");
+                    Point(center,stand[2]+7.83f,stand[4])},"晴海大橋の段席間の階段");
             }
             foreach(var f in Flights)
                 WalkBoth(body,new[]{Point(f[0],f[2]-.80f,f[4]),Point(f[0],f[3]+.70f,f[5])},
                     "沿岸"+f[0]+"mの横断階段");
-            float d=(BridgeSteps[2]+BridgeSteps[3])*.5f;
-            WalkBoth(body,new[]{Point(836.2f,9.28f,BridgeSteps[4]),Point(836.2f,d,BridgeSteps[4]),
-                Point(821.8f,d,BridgeSteps[5]),Point(821.8f,14.50f,BridgeSteps[5])},"豊洲大橋北の縦階段");
+            float screen=BridgeScreen[0];
+            foreach(float inset in new[]{1.5f,2.6f,3.65f})
+            {
+                var origin=Point(screen-1.2f,BridgeScreen[2]+inset,BridgeScreen[4]+.40f+inset*.24f);
+                if(!Physics.Raycast(origin,Along,out var wall,1.4f,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)
+                    || !wall.collider.name.EndsWith("の擁壁と基礎",StringComparison.Ordinal))
+                    throw new InvalidDataException("豊洲大橋の植込みの衝立が貫通します。");
+            }
+            WalkBoth(body,new[]{Point(819.0f,7.65f,2.04f),Point(841.9f,7.65f,2.04f)},"衝立の前の下段遊歩道");
             WalkBoth(body,new[]{Point(246,5.9f,2.02f),Point(281,5.9f,2.02f)},"荷揚げ桟橋の貫通路");
             VerifyBenchAisles(body);
         }
         finally { UnityEngine.Object.DestroyImmediate(actor); }
-        Debug.Log("護岸の長坂8本を両側の歩行線で往復し、横断階段8箇所、橋北の縦階段、両橋の段席、法面と継ぎ目の側方視線、桟橋の上下と貫通幅を実測しました。");
+        Debug.Log("護岸の長坂8本を両側の歩行線で往復し、横断階段8箇所、豊洲大橋の衝立と連続段席、晴海大橋の段席間通路、法面と継ぎ目の側方視線、桟橋の上下と貫通幅を実測しました。");
     }
 
     /// <summary>
@@ -101,8 +107,9 @@ internal static partial class ToyosuShoreStructures
     {
         body.enabled=false;
         var seats=UnityEngine.Object.FindObjectsOfType<VRC.SDK3.Components.VRCStation>()
-            .Where(s=>s.name.StartsWith(ToyosuPromenadeFixtures.BenchSeatPrefix,StringComparison.Ordinal)).ToArray();
-        if(seats.Length!=ToyosuPromenadeFixtures.BenchSites.Length*2)throw new InvalidDataException("独立ベンチの着席位置が不足しています。");
+            .Where(s=>s.name.StartsWith(ToyosuPromenadeFixtures.BenchSeatPrefix,StringComparison.Ordinal) ||
+                s.name.StartsWith(ToyosuPromenadeFixtures.PicnicPrefix,StringComparison.Ordinal)).ToArray();
+        if(seats.Length!=ToyosuPromenadeFixtures.BenchSites.Length*2+29*4)throw new InvalidDataException("独立ベンチの着席位置が不足しています。");
         foreach(var seat in seats)
         {
             var exit=seat.stationExitPlayerLocation.position;
@@ -113,8 +120,9 @@ internal static partial class ToyosuShoreStructures
                 trigger.transform.rotation,~0,QueryTriggerInteraction.Collide);
             if(hits.Any(c=>c!=trigger && c.GetComponent<VRC.SDK3.Components.VRCStation>()))
                 throw new InvalidDataException(seat.name+"の操作範囲が隣の席と重なっています。");
-            var path=exit+seat.transform.forward*.81f;
-            WalkBoth(body,new[]{path-Along*1.14f,path,exit},seat.name+"と下段の歩行線");
+            bool picnic=seat.name.StartsWith(ToyosuPromenadeFixtures.PicnicPrefix,StringComparison.Ordinal);
+            var path=exit+seat.transform.forward*(picnic ? -.81f : .81f);
+            WalkBoth(body,new[]{path-seat.transform.right*1.14f,path,exit},seat.name+"と下段の歩行線");
         }
     }
 
@@ -226,7 +234,7 @@ internal static partial class ToyosuShoreStructures
             float middle=(k[0]+k[1])*.5f;
             for(float s=k[0]+.29f;s<k[1]-.21f;s+=1.07f)
             {
-                if(Mathf.Abs(s-middle)<Aisle+.20f)continue;
+                if(k==Stands[1] && Mathf.Abs(s-middle)<Aisle+.20f)continue;
                 for(int row=0;row<Rows;row++)
                     foreach(float inset in new[]{.09f,.53f,.95f})
                     {

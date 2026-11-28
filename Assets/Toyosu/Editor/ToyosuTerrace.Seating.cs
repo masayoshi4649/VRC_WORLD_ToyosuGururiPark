@@ -166,7 +166,11 @@ internal sealed partial class ToyosuTerrace
         ToyosuShoreStructures.VerifySeats(bridgeSeats);
         var benchSeats=all.Where(s=>s.name.StartsWith(ToyosuPromenadeFixtures.BenchSeatPrefix,StringComparison.Ordinal)).ToArray();
         ToyosuPromenadeFixtures.VerifyBenches(benchSeats);
-        VerifyTerraceLayout(all.Except(bridgeSeats).Except(benchSeats).ToArray());
+        var picnicSeats=all.Where(s=>s.name.StartsWith(ToyosuPromenadeFixtures.PicnicPrefix,StringComparison.Ordinal)).ToArray();
+        ToyosuPromenadeFixtures.VerifyPicnicTables(picnicSeats);
+        var cafeSeats=all.Where(s=>s.name.StartsWith(ToyosuCafeSeats.Prefix,StringComparison.Ordinal)).ToArray();
+        ToyosuCafeSeats.Verify(cafeSeats);
+        VerifyTerraceLayout(all.Except(bridgeSeats).Except(benchSeats).Except(picnicSeats).Except(cafeSeats).ToArray());
     }
 
     /// <summary>

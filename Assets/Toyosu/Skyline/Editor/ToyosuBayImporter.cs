@@ -1,15 +1,17 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
 using UnityEditor;
 using UnityEditor.AssetImporters;
 using UnityEngine;
 using UnityEngine.Rendering;
+using BridgeUvs = System.Collections.Generic.Dictionary<(UnityEngine.Vector3, UnityEngine.Vector3, UnityEngine.Vector3), (byte paint, UnityEngine.Vector2[] uv)>;
 
 /// <summary>
 /// 公開都市データを量子化した区画から静的な東京湾の表示モデルを取り込みます。
 /// </summary>
-[ScriptedImporter(5, "toyosubay")]
+[ScriptedImporter(6, "toyosubay")]
 public sealed class ToyosuBayImporter : ScriptedImporter
 {
     private const string ShaderPath = "Assets/Toyosu/Skyline/湾岸の夜景.shader";
@@ -17,6 +19,8 @@ public sealed class ToyosuBayImporter : ScriptedImporter
     private const string ShorePath = "Assets/Toyosu/Skyline/市場正面の護岸.jpg";
     private const string ParkPath = "Assets/Toyosu/Skyline/北東護岸の地盤範囲.png";
     private const string DockPath = "Assets/Toyosu/Skyline/ドック広場の地盤範囲.png";
+    private const string BridgeImage = "Assets/Toyosu/Skyline/晴海の橋梁の外装.jpg";
+    private const string BridgeVertices = "Assets/Toyosu/Skyline/晴海の橋梁写真の頂点対応.bytes";
 
     /// <summary>
     /// 都市模型の全区画と共有材質を、シーンから参照可能なメッシュとして登録します。
@@ -30,6 +34,8 @@ public sealed class ToyosuBayImporter : ScriptedImporter
         context.DependsOnSourceAsset(ShorePath);
         context.DependsOnArtifact(ParkPath);
         context.DependsOnArtifact(DockPath);
+        context.DependsOnArtifact(BridgeImage);
+        context.DependsOnSourceAsset(BridgeVertices);
         Shader shader = AssetDatabase.LoadAssetAtPath<Shader>(ShaderPath);
         Texture2D atlas = AssetDatabase.LoadAssetAtPath<Texture2D>(AtlasPath);
         if (shader == null || atlas == null)
@@ -42,6 +48,10 @@ public sealed class ToyosuBayImporter : ScriptedImporter
         var dockGround = AssetDatabase.LoadAssetAtPath<Texture2D>(DockPath);
         if (!dockGround) throw new InvalidDataException("ドック広場に重なる旧地形を切り取る実測マスクがありません。");
         material.SetTexture("_DockGround", dockGround);
+        var bridgeImage = AssetDatabase.LoadAssetAtPath<Texture2D>(BridgeImage);
+        if (!bridgeImage) throw new InvalidDataException("晴海大橋の側板と橋脚の外装写真がありません。");
+        material.SetTexture("_BridgePhoto", bridgeImage);
+        var bridgeFaces = ReadBridgeUvs();
         material.SetTexture("_PhotoCoverage", BuildCoverage(context));
         context.AddObjectToAsset("night", material);
         var root = new GameObject("東京湾の地形・建物・橋梁");
@@ -53,10 +63,52 @@ public sealed class ToyosuBayImporter : ScriptedImporter
                 throw new InvalidDataException("都市模型の形式が一致しません。");
             int count = reader.ReadInt32();
             for (int index = 0; index < count; index++)
-                ReadDistrict(reader, context, root.transform, material, index);
+                ReadDistrict(reader, context, root.transform, material, index, bridgeFaces);
+            if (bridgeFaces.Count != 0)
+                throw new InvalidDataException("晴海大橋の外装写真を使う街区が都市模型から欠落しています。");
         }
         context.AddObjectToAsset("model", root);
         context.SetMainObject(root);
+    }
+
+    // ----------------------------------------
+
+    /// <summary>
+    /// 晴海運河で撮影資料のある橋について、地理座標と原典の外装写真を対応させます。
+    /// 引数はありません。返り値は街区原点と三頂点ごとの写真座標の対応表（Dictionary）です。
+    /// </summary>
+    private static Dictionary<Vector3, BridgeUvs> ReadBridgeUvs()
+    {
+        var districts = new Dictionary<Vector3, BridgeUvs>();
+        using (var reader = new BinaryReader(File.OpenRead(BridgeVertices)))
+        {
+            while (reader.BaseStream.Position < reader.BaseStream.Length)
+            {
+                var center = new Vector3(reader.ReadSingle(), reader.ReadSingle(), reader.ReadSingle());
+                int count = reader.ReadInt32();
+                var faces = new BridgeUvs(count);
+                districts.Add(center, faces);
+                for (int i = 0; i < count; i++)
+                {
+                    var vertices = (ReadLocal(reader), ReadLocal(reader), ReadLocal(reader));
+                    byte paint = reader.ReadByte();
+                    var uv = new Vector2[3];
+                    for (int j = 0; j < uv.Length; j++)
+                        uv[j] = new Vector2(reader.ReadUInt16()/65535f, 1f-reader.ReadUInt16()/65535f);
+                    faces[vertices] = (paint, uv);
+                }
+            }
+        }
+        return districts;
+    }
+
+    /// <summary>
+    /// 区画中心からの量子化済み座標をメートルへ変換します。
+    /// 引数は都市模型または橋の写真対応を読むストリーム（BinaryReader）。返り値は局所座標（Vector3）です。
+    /// </summary>
+    private static Vector3 ReadLocal(BinaryReader reader)
+    {
+        return new Vector3(reader.ReadInt16(), reader.ReadInt16(), reader.ReadInt16()) / 30f;
     }
 
     // ----------------------------------------
@@ -110,11 +162,12 @@ public sealed class ToyosuBayImporter : ScriptedImporter
     /// <summary>
     /// 区画原点と三角形を展開し、屋根・外装・橋梁に対応する表示属性を設定します。
     /// 引数 reader（BinaryReader 型）は入力、context（AssetImportContext 型）は登録先です。
-    /// 引数 root（Transform 型）は親、material（Material 型）は材質、index（int 型）は区画番号です。
+    /// 引数 root（Transform 型）は親、material（Material 型）は材質、index（int 型）は区画番号、
+    /// bridgeFaces（Dictionary 型）は街区ごとの橋梁写真の対応です。
     /// 返り値は void 型です。
     /// </summary>
     private static void ReadDistrict(BinaryReader reader, AssetImportContext context, Transform root,
-        Material material, int index)
+        Material material, int index, Dictionary<Vector3, BridgeUvs> bridgeFaces)
     {
         var center = new Vector3(reader.ReadSingle(), reader.ReadSingle(), reader.ReadSingle());
         int faces = reader.ReadInt32();
@@ -126,10 +179,12 @@ public sealed class ToyosuBayImporter : ScriptedImporter
         var indices = new int[count];
         for (int i = 0; i < count; i++)
         {
-            vertices[i] = new Vector3(reader.ReadInt16(), reader.ReadInt16(), reader.ReadInt16()) / 30f;
+            vertices[i] = ReadLocal(reader);
             indices[i] = i;
         }
         var oldShed=new Bounds(new Vector3(34.191f,7.459f,-40.599f),new Vector3(2.82f,2.82f,2.36f));
+        bridgeFaces.TryGetValue(center, out var photos);
+        var covered = photos == null ? null : new HashSet<(Vector3, Vector3, Vector3)>();
         for (int i = 0; i < count; i += 3)
         {
             byte kind = reader.ReadByte();
@@ -138,6 +193,17 @@ public sealed class ToyosuBayImporter : ScriptedImporter
                 oldShed.Contains(vertices[i+1]+center) && oldShed.Contains(vertices[i+2]+center))
                 indices[i+1]=indices[i+2]=indices[i];
             Vector3 normal = Vector3.Cross(vertices[i + 1] - vertices[i], vertices[i + 2] - vertices[i]).normalized;
+            if (kind == 12 && photos != null && photos.TryGetValue((vertices[i], vertices[i+1], vertices[i+2]), out var photo))
+            {
+                covered.Add((vertices[i], vertices[i+1], vertices[i+2]));
+                for (int j = 0; j < 3; j++)
+                {
+                    normals[i+j] = normal;
+                    colors[i+j] = new Color32(photo.paint, 0, 0, 255);
+                    uvs[i+j] = photo.uv[j];
+                }
+                continue;
+            }
             // 隣り合うほぼ垂直な外壁の窓目地を合わせるため、壁面方位を約2度単位に丸めます。
             float angle = Mathf.Round(Mathf.Atan2(normal.x, normal.z) * 90f / Mathf.PI) * Mathf.PI / 90f;
             var tangent = new Vector2(Mathf.Cos(angle), -Mathf.Sin(angle));
@@ -151,6 +217,12 @@ public sealed class ToyosuBayImporter : ScriptedImporter
             }
         }
 
+        if (photos != null)
+        {
+            if (covered.Count != photos.Count)
+                throw new InvalidDataException("晴海大橋の橋桁または橋脚に、原典の撮影面と合わない箇所があります。");
+            bridgeFaces.Remove(center);
+        }
         var mesh = new Mesh { name = "湾岸街区 " + index, indexFormat = count > 65535 ?
             IndexFormat.UInt32 : IndexFormat.UInt16 };
         mesh.vertices = vertices;
